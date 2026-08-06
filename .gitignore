@@ -53,4 +53,7 @@ tmp/
 *.key
 *.pfx
 *.jks
+*.jks.*
+*.keystore
+*.keystore.*
 keystore.properties
