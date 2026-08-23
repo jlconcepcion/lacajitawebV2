@@ -57,3 +57,13 @@ tmp/
 *.keystore
 *.keystore.*
 keystore.properties
+
+# iOS signing material (see IOS_RELEASE_GUIDE.md)
+*.p12
+*.mobileprovision
+*.cer
+*.csr
+AuthKey_*.p8
+ios/*.xcarchive
+ios/build/
+ios/ExportOptions.plist

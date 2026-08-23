@@ -1,11 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- First-party domains (API + fonts): never allow plaintext HTTP here.
-         This is the channel that supplies embed_url/stream_url values, so
-         forcing HTTPS on it is the most effective mitigation against
-         man-in-the-middle injection of malicious embed content. -->
+    <!-- First-party API domain: never allow plaintext HTTP here. This is the channel
+         that supplies embed_url/stream_url values, so forcing HTTPS + certificate
+         pinning on it is the most effective mitigation against man-in-the-middle
+         injection of malicious embed content. Pinned to the CA (intermediate + root)
+         rather than the short-lived leaf cert so routine cert renewal doesn't break
+         the app; only a CA/intermediate change would require updating these pins.
+         Extracted 2026-08-16 from the live tvappbuilder.com chain (Google Trust
+         Services). `expiration` fails the pin-set open (falls back to normal system
+         trust) after that date so an untouched build can't hard-lock users out if
+         the CA is ever changed without updating this file. -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">tvappbuilder.com</domain>
+        <pin-set expiration="2028-02-16">
+            <!-- Google Trust Services intermediate CA "WE1" -->
+            <pin digest="SHA-256">kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4=</pin>
+            <!-- Google Trust Services root CA "GTS Root R4" (backup pin) -->
+            <pin digest="SHA-256">mEflZT5enoR1FuXLgYYGqnVEoZvmf9c2bVBpiOjYQ0c=</pin>
+        </pin-set>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+
+    <!-- Google Fonts: HTTPS-only but not pinned, since it isn't on the same CA chain
+         as tvappbuilder.com and doesn't carry embed_url/stream_url payloads. -->
+    <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">fonts.googleapis.com</domain>
         <domain includeSubdomains="true">fonts.gstatic.com</domain>
         <trust-anchors>
