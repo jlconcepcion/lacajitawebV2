@@ -4,8 +4,8 @@ options:
   deploymentTarget:
     iOS: "16.0"
 settings:
-  MARKETING_VERSION: "6"
-  CURRENT_PROJECT_VERSION: "411"
+  MARKETING_VERSION: "6.1"
+  CURRENT_PROJECT_VERSION: "412"
 targets:
   LaCajitaTV:
     type: application
