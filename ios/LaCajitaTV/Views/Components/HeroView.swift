@@ -28,19 +28,31 @@ struct HeroView: View {
                         } placeholder: {
                             Color.gray.opacity(0.3)
                         }
-                        .frame(width: 44, height: 44)
+                        .frame(width: 60, height: 60)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(currentItem.formattedDuration)
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(currentItem.isLive ? .red : Color(red: 0.22, green: 0.74, blue: 0.97))
+                            .foregroundColor(currentItem.isLive ? LCColor.liveRed : LCColor.primaryPurple)
 
                         Text(currentItem.title)
-                            .font(.system(size: 15, weight: .bold))
+                            .font(BrandFont.bold(18))
                             .foregroundColor(.white)
                             .lineLimit(1)
+
+                        Button {
+                            onOpenInfo(currentItem)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 11))
+                                Text("Ver ahora")
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                            .foregroundColor(LCColor.primaryPurple)
+                        }
                     }
 
                     Spacer()
@@ -51,7 +63,7 @@ struct HeroView: View {
                         } label: {
                             Image(systemName: isFavorite ? "heart.fill" : "heart")
                                 .font(.system(size: 18))
-                                .foregroundColor(isFavorite ? Color(red: 0.96, green: 0.25, blue: 0.37) : .gray)
+                                .foregroundColor(isFavorite ? LCColor.secondaryPink : .gray)
                         }
 
                         Button {
@@ -64,8 +76,11 @@ struct HeroView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Color(red: 0.12, green: 0.16, blue: 0.23))
+                .padding(.vertical, 14)
+                .background(LCColor.surfaceDark)
+                .id(currentItem.id)
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.2), value: currentItem.id)
             }
         }
     }

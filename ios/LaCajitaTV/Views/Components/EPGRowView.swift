@@ -41,7 +41,7 @@ struct EPGRowView: View {
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 1)
-                                .background(Color.red)
+                                .background(LCColor.liveRed)
                                 .cornerRadius(3)
                                 .padding(3)
                         }
@@ -50,7 +50,7 @@ struct EPGRowView: View {
                     // Metadata
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.title)
-                            .font(.system(size: 14, weight: .bold))
+                            .font(BrandFont.semiBold(14))
                             .foregroundColor(.white)
                             .lineLimit(1)
 
@@ -64,16 +64,16 @@ struct EPGRowView: View {
                             if !item.formattedDuration.isEmpty {
                                 Text("•  \(item.formattedDuration)")
                                     .font(.system(size: 11, weight: item.isLive ? .bold : .regular))
-                                    .foregroundColor(item.isLive ? .red : .gray)
+                                    .foregroundColor(item.isLive ? LCColor.liveRed : .gray)
                             }
 
                             if item.isSeriesItem {
                                 Text("SERIE")
                                     .font(.system(size: 9, weight: .bold))
-                                    .foregroundColor(Color(red: 0.22, green: 0.74, blue: 0.97))
+                                    .foregroundColor(LCColor.primaryPurple)
                                     .padding(.horizontal, 4)
                                     .padding(.vertical, 1)
-                                    .background(Color(red: 0.22, green: 0.74, blue: 0.97).opacity(0.2))
+                                    .background(LCColor.primaryPurple.opacity(0.2))
                                     .cornerRadius(3)
                             }
                         }
@@ -87,7 +87,7 @@ struct EPGRowView: View {
                     } label: {
                         Image(systemName: isFavorite ? "heart.fill" : "heart")
                             .font(.system(size: 16))
-                            .foregroundColor(isFavorite ? Color(red: 0.96, green: 0.25, blue: 0.37) : .gray)
+                            .foregroundColor(isFavorite ? LCColor.secondaryPink : .gray)
                             .padding(8)
                     }
                 }
@@ -122,8 +122,8 @@ struct EPGRowView: View {
                                         }
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 4)
-                                        .foregroundColor(isEpSelected ? Color(red: 0.06, green: 0.09, blue: 0.16) : .white)
-                                        .background(isEpSelected ? Color(red: 0.22, green: 0.74, blue: 0.97) : Color(red: 0.20, green: 0.25, blue: 0.33))
+                                        .foregroundColor(isEpSelected ? LCColor.textPrimary : .white)
+                                        .background(isEpSelected ? LCColor.primaryPurple : LCColor.surfaceElevated)
                                         .cornerRadius(6)
                                     }
                                 }
@@ -133,15 +133,15 @@ struct EPGRowView: View {
                 } else {
                     Text(isSelected ? "Cargando episodios..." : "Toca para ver episodios")
                         .font(.system(size: 11))
-                        .foregroundColor(Color(red: 0.22, green: 0.74, blue: 0.97))
+                        .foregroundColor(LCColor.primaryPurple)
                 }
             }
         }
         .padding(12)
-        .background(isSelected ? Color(red: 0.20, green: 0.25, blue: 0.33) : Color(red: 0.09, green: 0.13, blue: 0.20))
+        .background(isSelected ? LCColor.surfaceElevated : LCColor.surfaceCard)
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(isSelected ? Color(red: 0.22, green: 0.74, blue: 0.97) : Color.white.opacity(0.08), lineWidth: 1)
+                .stroke(isSelected ? LCColor.primaryPurple : Color.white.opacity(0.08), lineWidth: 1)
         )
         .cornerRadius(12)
         .padding(.horizontal, 16)

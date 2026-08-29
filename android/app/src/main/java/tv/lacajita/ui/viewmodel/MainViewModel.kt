@@ -26,7 +26,8 @@ data class MainUiState(
     val errorMessage: String? = null,
     val isOnline: Boolean = true,
     val isFullscreen: Boolean = false,
-    val infoModalItem: MediaItem? = null
+    val infoModalItem: MediaItem? = null,
+    val detailItem: MediaItem? = null
 ) {
     val categories: List<String>
         get() {
@@ -48,6 +49,31 @@ data class MainUiState(
             } else {
                 baseList
             }
+        }
+
+    /**
+     * Sections rendered as horizontal carousels on the main feed (finding #1):
+     * Favoritos first (when non-empty), then every backend category in order.
+     */
+    val carouselSections: List<Pair<String, List<MediaItem>>>
+        get() {
+            val sections = mutableListOf<Pair<String, List<MediaItem>>>()
+            if (favoriteItems.isNotEmpty()) {
+                sections += "Favoritos" to favoriteItems
+            }
+            feed?.categories?.forEach { category ->
+                sections += category.name to category.content
+            }
+            return sections
+        }
+
+    /** Searches across every category and favorites, used once the tabs stop being exclusive filters. */
+    val searchResults: List<MediaItem>
+        get() {
+            val q = searchQuery.trim().lowercase()
+            if (q.isEmpty()) return emptyList()
+            val all = (feed?.categories?.flatMap { it.content } ?: emptyList()) + favoriteItems
+            return all.distinctBy { it.id }.filter { it.title.lowercase().contains(q) }
         }
 }
 
@@ -96,7 +122,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = mediaRepository.getFeed()
             result.onSuccess { feed ->
                 val firstCategory = feed.categories.firstOrNull()?.name ?: "Favoritos"
-                val initialHero = feed.heroContent
+
+                // Default on launch is the OLMTV live channel specifically (not just any item
+                // titled "OLM"), and if that channel isn't in the feed, the next available live
+                // TV channel — never a VOD/series item. Exact title match first so an unrelated
+                // title that merely contains "olm" doesn't win over the real channel.
+                val allCandidates = listOfNotNull(feed.liveFeed, feed.heroContent) +
+                    feed.categories.flatMap { it.content }
+                val liveChannels = allCandidates.filter { it.isLive }.distinctBy { it.id }
+
+                val olmChannel = liveChannels.firstOrNull {
+                    val t = it.title.trim()
+                    t.equals("OLM", ignoreCase = true) || t.equals("OLMTV", ignoreCase = true)
+                } ?: liveChannels.firstOrNull { it.title.contains("OLM", ignoreCase = true) }
+
+                val initialHero = olmChannel
+                    ?: liveChannels.firstOrNull()
+                    ?: feed.heroContent
                     ?: feed.liveFeed
                     ?: feed.categories.firstOrNull()?.content?.firstOrNull()
 
@@ -237,6 +279,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(infoModalItem = null) }
     }
 
+    /** Opens the dedicated series detail screen, loading its episodes if not already cached. */
+    fun openSeriesDetail(item: MediaItem) {
+        _uiState.update { it.copy(detailItem = item) }
+        if (_uiState.value.seriesEpisodes[item.id].isNullOrEmpty()) {
+            loadEpisodesForSeries(item.id)
+        }
+    }
+
+    fun closeSeriesDetail() {
+        _uiState.update { it.copy(detailItem = null) }
+    }
+
+    /** Plays an episode from the detail screen: selects it into the hero player and closes the screen. */
+    fun playEpisodeFromDetail(item: MediaItem, episode: Episode) {
+        selectItem(item, episode)
+        closeSeriesDetail()
+    }
+
     fun handleBackPressed(): Boolean {
         val state = _uiState.value
         if (state.isFullscreen) {
@@ -245,6 +305,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (state.infoModalItem != null) {
             _uiState.update { it.copy(infoModalItem = null) }
+            return true
+        }
+        if (state.detailItem != null) {
+            _uiState.update { it.copy(detailItem = null) }
             return true
         }
         if (state.searchQuery.isNotEmpty()) {

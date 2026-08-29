@@ -14,7 +14,7 @@ struct OfflineBannerView: View {
             .foregroundColor(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
-            .background(Color.red)
+            .background(LCColor.liveRed)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
     }

@@ -27,7 +27,7 @@ struct SearchBarView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color(red: 0.12, green: 0.16, blue: 0.23))
+        .background(LCColor.surfaceDark)
         .cornerRadius(10)
         .padding(.horizontal, 16)
         .padding(.vertical, 4)

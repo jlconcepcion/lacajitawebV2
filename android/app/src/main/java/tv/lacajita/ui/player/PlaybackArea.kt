@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import tv.lacajita.data.model.MediaItem
 import tv.lacajita.ui.theme.LiveRed
-import tv.lacajita.ui.theme.PrimaryCyan
+import tv.lacajita.ui.theme.PrimaryPurple
 
 @Composable
 fun PlaybackArea(
@@ -42,6 +42,10 @@ fun PlaybackArea(
     val streamUrl = item.effectiveStreamUrl
     val embedUrl = item.effectiveEmbedUrl
     var localProgress by remember(item.id, item.selectedEpisode?.id) { mutableFloatStateOf(0f) }
+    // If the native player exhausts its retries, fall back to the web embed when one exists
+    // instead of just showing a dead-end error — some items carry a broken/blocked stream_url
+    // but a working embed_url (or vice versa was already handled by preferring stream_url first).
+    var nativePlaybackFailed by remember(item.id, item.selectedEpisode?.id) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -53,7 +57,7 @@ fun PlaybackArea(
             .background(Color.Black)
     ) {
         when {
-            !streamUrl.isNullOrBlank() -> {
+            !streamUrl.isNullOrBlank() && !(nativePlaybackFailed && !embedUrl.isNullOrBlank()) -> {
                 NativeVideoPlayer(
                     videoUrl = streamUrl,
                     modifier = Modifier.fillMaxSize(),
@@ -61,6 +65,9 @@ fun PlaybackArea(
                     onProgress = { prog ->
                         localProgress = prog
                         onProgress(prog)
+                    },
+                    onError = {
+                        if (!embedUrl.isNullOrBlank()) nativePlaybackFailed = true
                     }
                 )
             }
@@ -122,7 +129,7 @@ fun PlaybackArea(
                     .fillMaxWidth()
                     .height(3.dp)
                     .align(Alignment.BottomCenter),
-                color = PrimaryCyan,
+                color = PrimaryPurple,
                 trackColor = Color(0x33FFFFFF)
             )
         }

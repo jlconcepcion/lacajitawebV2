@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import tv.lacajita.ui.theme.BackgroundDark
+import tv.lacajita.ui.theme.PrimaryPurple
 import tv.lacajita.ui.theme.SecondaryPink
 import tv.lacajita.ui.theme.TextPrimary
 
@@ -48,7 +49,7 @@ fun AppHeader(
                 text = "TV",
                 style = MaterialTheme.typography.headlineMedium.copy(
                     fontWeight = FontWeight.Black,
-                    color = Color(0xFF38BDF8)
+                    color = PrimaryPurple
                 )
             )
         }

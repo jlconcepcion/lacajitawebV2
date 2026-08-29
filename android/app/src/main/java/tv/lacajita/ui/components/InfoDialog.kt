@@ -107,7 +107,7 @@ fun InfoDialog(
                         ) {
                             Text(
                                 text = item.category,
-                                color = PrimaryCyan,
+                                color = PrimaryPurple,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

@@ -39,7 +39,7 @@ struct PlaybackContainerView: View {
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                     } placeholder: {
-                        Color(red: 0.12, green: 0.16, blue: 0.23)
+                        LCColor.surfaceDark
                     }
                 }
             }
@@ -51,7 +51,7 @@ struct PlaybackContainerView: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .background(Color.red)
+                    .background(LCColor.liveRed)
                     .cornerRadius(4)
                     .padding(12)
             }

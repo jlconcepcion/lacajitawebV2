@@ -1,5 +1,7 @@
 package tv.lacajita.ui.components
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -50,79 +52,91 @@ fun HeroSection(
         )
 
         if (!isFullscreen && item != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SurfaceDark)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            // Crossfade the metadata bar when the selected item changes (finding #12) —
+            // instant recomposition otherwise reads as a jump-cut rather than a selection.
+            Crossfade(
+                targetState = item,
+                animationSpec = tween(durationMillis = 200),
+                label = "hero_metadata"
+            ) { currentItem ->
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceDark)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val thumb = item.selectedEpisode?.thumbnail ?: item.thumbnail
-                    if (!thumb.isNullOrBlank()) {
-                        AsyncImage(
-                            model = thumb,
-                            contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SurfaceElevated)
-                        )
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        if (item.formattedDuration.isNotBlank()) {
-                            Text(
-                                text = item.formattedDuration,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = if (item.isLive) LiveRed else PrimaryCyan,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val thumb = currentItem.selectedEpisode?.thumbnail ?: currentItem.thumbnail
+                        if (!thumb.isNullOrBlank()) {
+                            AsyncImage(
+                                model = thumb,
+                                contentDescription = currentItem.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(SurfaceElevated)
                             )
                         }
-                        Text(
-                            text = if (item.isSeriesItem && item.selectedEpisode != null && item.selectedEpisode.title.isNotBlank())
-                                "${item.title} - ${item.selectedEpisode.title}"
-                            else
-                                item.title,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = TextPrimary
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = { onToggleFavorite(item) }
-                    ) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                            contentDescription = if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
-                            tint = if (isFavorite) SecondaryPink else TextSecondary
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (currentItem.isSeriesItem && currentItem.selectedEpisode != null && currentItem.selectedEpisode.title.isNotBlank())
+                                    "${currentItem.title} - ${currentItem.selectedEpisode.title}"
+                                else
+                                    currentItem.title,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (currentItem.formattedDuration.isNotBlank()) {
+                                Text(
+                                    text = currentItem.formattedDuration,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = if (currentItem.isLive) LiveRed else PrimaryPurple,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+                        }
                     }
 
-                    IconButton(
-                        onClick = { onOpenInfo(item) }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = "Información",
-                            tint = TextSecondary
-                        )
+                        IconButton(
+                            onClick = { onToggleFavorite(currentItem) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = if (isFavorite) "Quitar de favoritos" else "Agregar a favoritos",
+                                tint = if (isFavorite) SecondaryPink else TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { onOpenInfo(currentItem) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = "Información",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }

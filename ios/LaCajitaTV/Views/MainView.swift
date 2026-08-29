@@ -6,15 +6,16 @@ struct MainView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.06, green: 0.09, blue: 0.16)
+            LCColor.backgroundDark
                 .ignoresSafeArea()
 
             if viewModel.isLoading {
                 SkeletonView()
             } else if let error = viewModel.errorMessage, viewModel.feed == nil {
                 VStack(spacing: 16) {
-                    Text("⚠️")
-                        .font(.system(size: 48))
+                    Image(systemName: "cloud.slash")
+                        .font(.system(size: 44))
+                        .foregroundColor(LCColor.liveRed)
                     Text("Error al cargar contenido")
                         .font(.headline)
                         .foregroundColor(.white)
@@ -33,10 +34,10 @@ struct MainView: View {
                             Text("Reintentar")
                         }
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(Color(red: 0.06, green: 0.09, blue: 0.16))
+                        .foregroundColor(LCColor.textPrimary)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 10)
-                        .background(Color(red: 0.22, green: 0.74, blue: 0.97))
+                        .background(LCColor.primaryPurple)
                         .cornerRadius(8)
                     }
                 }
@@ -69,104 +70,96 @@ struct MainView: View {
                     )
 
                     if !viewModel.isFullscreen {
-                        CategoryTabsView(
-                            categories: viewModel.categories,
-                            activeCategory: viewModel.activeTab,
-                            favCount: viewModel.favoritesStore.favoriteIds.count,
-                            onSelect: { cat in
-                                viewModel.activeTab = cat
-                                viewModel.searchQuery = ""
-                            }
-                        )
-
-                        SearchBarView(text: $viewModel.searchQuery)
-
-                        let items = viewModel.displayedItems
-                        let isFavTab = viewModel.activeTab == "Favoritos"
-
-                        if items.isEmpty {
-                            VStack(spacing: 12) {
-                                Spacer()
-                                if isFavTab && viewModel.searchQuery.isEmpty {
-                                    Image(systemName: "heart")
-                                        .font(.system(size: 40))
-                                        .foregroundColor(.gray)
-                                    Text("Aún no tienes favoritos")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundColor(.white)
-                                    Text("Toca el corazón en cualquier canal o programa para guardarlo aquí.")
-                                        .font(.system(size: 13))
-                                        .foregroundColor(.gray)
-                                        .multilineTextAlignment(.center)
-                                        .padding(.horizontal, 32)
-                                } else {
-                                    Image(systemName: "magnifyingglass")
-                                        .font(.system(size: 40))
-                                        .foregroundColor(.gray)
-                                    Text("No se encontraron resultados")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundColor(.white)
-                                    Text("Intenta con otra búsqueda.")
-                                        .font(.system(size: 13))
-                                        .foregroundColor(.gray)
+                        ScrollViewReader { proxy in
+                            CategoryTabsView(
+                                categories: viewModel.categories,
+                                activeCategory: viewModel.activeTab,
+                                favCount: viewModel.favoritesStore.favoriteIds.count,
+                                onSelect: { cat in
+                                    viewModel.activeTab = cat
+                                    // Tabs are a scroll shortcut, not an exclusive filter (finding #1):
+                                    // jump the carousel list to that category's section instead of
+                                    // replacing content.
+                                    withAnimation {
+                                        proxy.scrollTo("section-\(cat)", anchor: .top)
+                                    }
                                 }
-                                Spacer()
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        } else {
-                            ScrollView {
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(viewModel.searchQuery.isEmpty ? viewModel.activeTab : "Resultados para \"\(viewModel.searchQuery)\"")
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 8)
+                            )
 
-                                    // iPad/regular width: multi-column grid instead of a single
-                                    // full-width column stretched across a much wider screen.
-                                    if horizontalSizeClass == .regular {
-                                        LazyVGrid(
-                                            columns: [GridItem(.adaptive(minimum: 420, maximum: 560), spacing: 8)],
-                                            spacing: 8
-                                        ) {
-                                            ForEach(items) { item in
-                                                EPGRowView(
-                                                    item: item,
-                                                    episodes: viewModel.seriesEpisodes[item.id],
-                                                    isSelected: viewModel.selectedItem?.id == item.id,
-                                                    selectedEpisodeId: viewModel.selectedItem?.selectedEpisode?.id,
-                                                    isFavorite: viewModel.favoritesStore.isFavorite(item.id),
-                                                    onSelect: { selectedItem, ep in
-                                                        viewModel.selectItem(selectedItem, episode: ep)
-                                                    },
-                                                    onToggleFavorite: { favItem in
-                                                        viewModel.toggleFavorite(favItem)
-                                                    }
-                                                )
+                            SearchBarView(text: $viewModel.searchQuery)
+
+                            let isSearching = !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            let searchResults = viewModel.searchResults
+                            let sections = viewModel.carouselSections
+
+                            if isSearching && searchResults.isEmpty {
+                                emptyState(
+                                    systemImage: "magnifyingglass",
+                                    title: "No se encontraron resultados",
+                                    subtitle: "Intenta con otra búsqueda."
+                                )
+                            } else if !isSearching && sections.isEmpty {
+                                emptyState(
+                                    systemImage: "heart",
+                                    title: "Aún no tienes favoritos",
+                                    subtitle: "Toca el corazón en cualquier canal o programa para guardarlo aquí."
+                                )
+                            } else if isSearching {
+                                // Cross-category search results: flat list (a carousel-per-match
+                                // makes no sense here).
+                                ScrollView {
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text("Resultados para \"\(viewModel.searchQuery)\"")
+                                            .font(.system(size: 14, weight: .bold))
+                                            .foregroundColor(.white)
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 8)
+
+                                        // iPad/regular width: multi-column grid instead of a single
+                                        // full-width column stretched across a much wider screen.
+                                        if horizontalSizeClass == .regular {
+                                            LazyVGrid(
+                                                columns: [GridItem(.adaptive(minimum: 420, maximum: 560), spacing: 8)],
+                                                spacing: 8
+                                            ) {
+                                                ForEach(searchResults) { item in
+                                                    searchResultRow(item)
+                                                }
                                             }
-                                        }
-                                        .padding(.horizontal, 8)
-                                    } else {
-                                        LazyVStack(alignment: .leading, spacing: 0) {
-                                            ForEach(items) { item in
-                                                EPGRowView(
-                                                    item: item,
-                                                    episodes: viewModel.seriesEpisodes[item.id],
-                                                    isSelected: viewModel.selectedItem?.id == item.id,
-                                                    selectedEpisodeId: viewModel.selectedItem?.selectedEpisode?.id,
-                                                    isFavorite: viewModel.favoritesStore.isFavorite(item.id),
-                                                    onSelect: { selectedItem, ep in
-                                                        viewModel.selectItem(selectedItem, episode: ep)
-                                                    },
-                                                    onToggleFavorite: { favItem in
-                                                        viewModel.toggleFavorite(favItem)
-                                                    }
-                                                )
+                                            .padding(.horizontal, 8)
+                                        } else {
+                                            LazyVStack(alignment: .leading, spacing: 0) {
+                                                ForEach(searchResults) { item in
+                                                    searchResultRow(item)
+                                                }
                                             }
                                         }
                                     }
+                                    .padding(.bottom, 24)
                                 }
-                                .padding(.bottom, 24)
+                            } else {
+                                // Main browse: every category stacked as its own horizontal
+                                // carousel (finding #1), with the tabs above acting as a
+                                // jump-to-section shortcut rather than a filter.
+                                ScrollView {
+                                    LazyVStack(alignment: .leading, spacing: 0) {
+                                        ForEach(sections, id: \.title) { section in
+                                            CategoryCarouselSectionView(
+                                                title: section.title,
+                                                items: section.items,
+                                                selectedItemId: viewModel.selectedItem?.id,
+                                                favoriteIds: viewModel.favoritesStore.favoriteIds,
+                                                onSelect: { selectedItem in
+                                                    viewModel.selectItem(selectedItem)
+                                                },
+                                                onToggleFavorite: { favItem in
+                                                    viewModel.toggleFavorite(favItem)
+                                                }
+                                            )
+                                        }
+                                    }
+                                    .padding(.bottom, 24)
+                                }
                             }
                         }
                     }
@@ -179,5 +172,42 @@ struct MainView: View {
         .task {
             await viewModel.loadFeed()
         }
+    }
+
+    @ViewBuilder
+    private func emptyState(systemImage: String, title: String, subtitle: String) -> some View {
+        VStack(spacing: 12) {
+            Spacer()
+            Image(systemName: systemImage)
+                .font(.system(size: 40))
+                .foregroundColor(.gray)
+            Text(title)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(.white)
+            Text(subtitle)
+                .font(.system(size: 13))
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private func searchResultRow(_ item: MediaItem) -> some View {
+        EPGRowView(
+            item: item,
+            episodes: viewModel.seriesEpisodes[item.id],
+            isSelected: viewModel.selectedItem?.id == item.id,
+            selectedEpisodeId: viewModel.selectedItem?.selectedEpisode?.id,
+            isFavorite: viewModel.favoritesStore.isFavorite(item.id),
+            onSelect: { selectedItem, ep in
+                viewModel.selectItem(selectedItem, episode: ep)
+            },
+            onToggleFavorite: { favItem in
+                viewModel.toggleFavorite(favItem)
+            }
+        )
     }
 }

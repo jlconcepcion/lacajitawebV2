@@ -1,17 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   keep.xml — Resource shrinking exceptions for LaCajitaTV
-  Tells R8/shrinkResources to preserve splash screen drawables across all
-  density/orientation/night-mode qualifiers. Without this, shrinkResources
-  removes them because the static reference is only to @drawable/splash
-  (the base qualifier) and the density variants are seen as unused.
+  Tells R8/shrinkResources to preserve the adaptive launcher icon resources,
+  which are referenced only via mipmap-anydpi-v26/ic_launcher*.xml and would
+  otherwise look unused to the shrinker.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/splash,
-                @drawable-port-*/splash,
-                @drawable-land-*/splash,
-                @drawable-night/splash,
-                @mipmap/ic_launcher,
+    tools:keep="@mipmap/ic_launcher,
                 @mipmap/ic_launcher_foreground,
                 @mipmap/ic_launcher_round,
                 @mipmap/ic_launcher_background" />

@@ -10,9 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import tv.lacajita.ui.theme.BackgroundDark
+import tv.lacajita.ui.theme.SurfaceDark
+import tv.lacajita.ui.theme.SurfaceElevated
 
 @Composable
 fun SkeletonLoader(modifier: Modifier = Modifier) {
@@ -29,9 +30,9 @@ fun SkeletonLoader(modifier: Modifier = Modifier) {
 
     val shimmerBrush = Brush.linearGradient(
         colors = listOf(
-            Color(0xFF1E293B),
-            Color(0xFF334155),
-            Color(0xFF1E293B)
+            SurfaceDark,
+            SurfaceElevated,
+            SurfaceDark
         ),
         start = Offset(translateAnim - 500f, translateAnim - 500f),
         end = Offset(translateAnim, translateAnim)

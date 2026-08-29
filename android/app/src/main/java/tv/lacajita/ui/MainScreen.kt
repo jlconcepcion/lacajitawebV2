@@ -6,7 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -34,6 +36,7 @@ fun MainScreen(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val sectionsListState = rememberLazyListState()
 
     BackHandler {
         if (!viewModel.handleBackPressed()) {
@@ -59,9 +62,11 @@ fun MainScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text(
-                    text = "⚠️",
-                    fontSize = 48.sp
+                Icon(
+                    imageVector = Icons.Default.CloudOff,
+                    contentDescription = null,
+                    tint = LiveRed,
+                    modifier = Modifier.size(48.dp)
                 )
                 Text(
                     text = "Error al cargar contenido",
@@ -79,12 +84,12 @@ fun MainScreen(
                 )
                 Button(
                     onClick = { viewModel.loadFeed() },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryCyan)
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryPurple)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Reintentar",
-                        tint = BackgroundDark
+                        tint = TextPrimary
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -95,6 +100,25 @@ fun MainScreen(
                 }
             }
         }
+        return
+    }
+
+    uiState.detailItem?.let { detailItem ->
+        SeriesDetailScreen(
+            item = detailItem,
+            episodes = uiState.seriesEpisodes[detailItem.id],
+            isFavorite = uiState.favoriteIds.contains(detailItem.id),
+            onToggleFavorite = {
+                HapticsHelper.performMediumFeedback(context = context)
+                viewModel.toggleFavorite(detailItem)
+            },
+            onPlayEpisode = { ep ->
+                HapticsHelper.performLightFeedback(context = context)
+                viewModel.playEpisodeFromDetail(detailItem, ep)
+            },
+            onClose = { viewModel.closeSeriesDetail() },
+            modifier = Modifier.statusBarsPadding().navigationBarsPadding()
+        )
         return
     }
 
@@ -131,7 +155,11 @@ fun MainScreen(
             },
             onOpenInfo = { item ->
                 HapticsHelper.performLightFeedback(context = context)
-                viewModel.openInfoModal(item)
+                if (item.isSeriesItem) {
+                    viewModel.openSeriesDetail(item)
+                } else {
+                    viewModel.openInfoModal(item)
+                }
             },
             onToggleFullscreen = {
                 viewModel.toggleFullscreen()
@@ -143,25 +171,17 @@ fun MainScreen(
 
         // EPG Guide Content (hidden when video is fullscreen)
         if (!uiState.isFullscreen) {
-            CategoryTabs(
-                categories = uiState.categories,
-                activeCategory = uiState.activeTab,
-                favCount = uiState.favoriteIds.size,
-                onCategorySelected = { cat ->
-                    HapticsHelper.performLightFeedback(context = context)
-                    viewModel.setActiveTab(cat)
-                }
-            )
+            val sections = uiState.carouselSections
 
             SearchBar(
                 query = uiState.searchQuery,
                 onQueryChange = { q -> viewModel.setSearchQuery(q) }
             )
 
-            val displayedList = uiState.displayedItems
-            val isFavTab = uiState.activeTab == "Favoritos"
+            val isSearching = uiState.searchQuery.isNotBlank()
+            val searchResults = uiState.searchResults
 
-            if (displayedList.isEmpty()) {
+            if (isSearching && searchResults.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -173,47 +193,59 @@ fun MainScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (isFavTab && uiState.searchQuery.isEmpty()) {
-                            Icon(
-                                imageVector = Icons.Default.FavoriteBorder,
-                                contentDescription = null,
-                                tint = TextMuted,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Text(
-                                text = "Aún no tienes favoritos",
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                text = "Toca el corazón en cualquier canal o programa para guardarlo aquí.",
-                                color = TextSecondary,
-                                textAlign = TextAlign.Center,
-                                fontSize = 13.sp
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                tint = TextMuted,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Text(
-                                text = "No se encontraron resultados",
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                text = "Intenta con otra búsqueda.",
-                                color = TextSecondary,
-                                fontSize = 13.sp
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Text(
+                            text = "No se encontraron resultados",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Text(
+                            text = "Intenta con otra búsqueda.",
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
                     }
                 }
-            } else {
+            } else if (!isSearching && sections.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FavoriteBorder,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Text(
+                            text = "Aún no tienes favoritos",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Text(
+                            text = "Toca el corazón en cualquier canal o programa para guardarlo aquí.",
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            } else if (isSearching) {
+                // Cross-category search results: flat list (a carousel-per-match makes no sense here).
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -223,10 +255,7 @@ fun MainScreen(
                 ) {
                     item {
                         Text(
-                            text = if (uiState.searchQuery.isNotBlank())
-                                "Resultados para \"${uiState.searchQuery}\""
-                            else
-                                uiState.activeTab,
+                            text = "Resultados para \"${uiState.searchQuery}\"",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary
@@ -236,18 +265,59 @@ fun MainScreen(
                     }
 
                     items(
-                        items = displayedList,
+                        items = searchResults,
                         key = { it.id }
                     ) { item ->
                         EPGRow(
                             item = item,
-                            episodes = uiState.seriesEpisodes[item.id],
                             isSelected = uiState.selectedItem?.id == item.id,
-                            selectedEpisodeId = uiState.selectedItem?.selectedEpisode?.id,
                             isFavorite = uiState.favoriteIds.contains(item.id),
-                            onSelect = { selectedItem, ep ->
+                            onSelect = { selectedItem ->
                                 HapticsHelper.performLightFeedback(context = context)
-                                viewModel.selectItem(selectedItem, ep)
+                                // Same routing as the browse carousels: series open their
+                                // dedicated detail page instead of playing straight into hero.
+                                if (selectedItem.isSeriesItem) {
+                                    viewModel.openSeriesDetail(selectedItem)
+                                } else {
+                                    viewModel.selectItem(selectedItem)
+                                }
+                            },
+                            onToggleFavorite = { favItem ->
+                                HapticsHelper.performMediumFeedback(context = context)
+                                viewModel.toggleFavorite(favItem)
+                            }
+                        )
+                    }
+                }
+            } else {
+                // Main browse: every category stacked as its own horizontal carousel (finding #1),
+                // with the tabs above acting as a jump-to-section shortcut rather than a filter.
+                LazyColumn(
+                    state = sectionsListState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(bottom = 16.dp)
+                ) {
+                    items(
+                        items = sections,
+                        key = { it.first }
+                    ) { (title, items) ->
+                        CategoryCarouselSection(
+                            title = title,
+                            items = items,
+                            selectedItemId = uiState.selectedItem?.id,
+                            favoriteIds = uiState.favoriteIds,
+                            onSelect = { selectedItem ->
+                                HapticsHelper.performLightFeedback(context = context)
+                                // Series open their dedicated detail page (banner + full episode
+                                // list); everything else (movies, live channels) plays straight
+                                // into the hero player as before.
+                                if (selectedItem.isSeriesItem) {
+                                    viewModel.openSeriesDetail(selectedItem)
+                                } else {
+                                    viewModel.selectItem(selectedItem)
+                                }
                             },
                             onToggleFavorite = { favItem ->
                                 HapticsHelper.performMediumFeedback(context = context)

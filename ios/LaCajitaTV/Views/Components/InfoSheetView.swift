@@ -22,24 +22,24 @@ struct InfoSheetView: View {
                     }
 
                     Text(item.title)
-                        .font(.system(size: 20, weight: .bold))
+                        .font(BrandFont.bold(20))
                         .foregroundColor(.white)
 
                     HStack(spacing: 8) {
                         if let cat = item.category, !cat.isEmpty {
                             Text(cat)
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(Color(red: 0.22, green: 0.74, blue: 0.97))
+                                .foregroundColor(LCColor.primaryPurple)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(Color(red: 0.20, green: 0.25, blue: 0.33))
+                                .background(LCColor.surfaceElevated)
                                 .cornerRadius(6)
                         }
 
                         if !item.formattedDuration.isEmpty {
                             Text(item.formattedDuration)
                                 .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(item.isLive ? .red : .gray)
+                                .foregroundColor(item.isLive ? LCColor.liveRed : .gray)
                         }
                     }
 
@@ -52,7 +52,7 @@ struct InfoSheetView: View {
                 }
                 .padding(16)
             }
-            .background(Color(red: 0.06, green: 0.09, blue: 0.16).ignoresSafeArea())
+            .background(LCColor.backgroundDark.ignoresSafeArea())
             .navigationTitle("Información")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -60,7 +60,7 @@ struct InfoSheetView: View {
                     Button("Cerrar") {
                         dismiss()
                     }
-                    .foregroundColor(Color(red: 0.22, green: 0.74, blue: 0.97))
+                    .foregroundColor(LCColor.primaryPurple)
                 }
             }
         }

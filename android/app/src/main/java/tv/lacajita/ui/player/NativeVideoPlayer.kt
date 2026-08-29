@@ -26,6 +26,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
@@ -35,13 +37,21 @@ import kotlinx.coroutines.launch
 private const val MAX_RETRIES = 3
 private val RETRY_BACKOFF_MS = longArrayOf(1000, 3000, 6000)
 
+// Some third-party/IPTV hosts hotlink-block requests that don't look like a real browser and
+// reject ExoPlayer's default "AndroidXMedia3/*" UA outright, failing playback with no visible
+// reason. A standard mobile Chrome UA passes those checks without affecting hosts that don't care.
+private const val PLAYER_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) " +
+        "Chrome/120.0.0.0 Mobile Safari/537.36"
+
 @OptIn(UnstableApi::class)
 @Composable
 fun NativeVideoPlayer(
     videoUrl: String,
     modifier: Modifier = Modifier,
     onEnded: () -> Unit = {},
-    onProgress: (Float) -> Unit = {}
+    onProgress: (Float) -> Unit = {},
+    onError: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -51,20 +61,31 @@ fun NativeVideoPlayer(
 
     fun buildPlayer(): ExoPlayer {
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(PLAYER_USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(20000)
 
         return ExoPlayer.Builder(context).build().apply {
             val mediaItem = MediaItem.fromUri(videoUrl)
-            if (videoUrl.contains(".m3u8") || videoUrl.contains("manifest")) {
-                val hlsSource = HlsMediaSource.Factory(httpDataSourceFactory)
+            // Case-insensitive: some sources serve playlists as e.g. ".M3U8" or through panels
+            // that uppercase the path, which the previous exact-case check silently missed and
+            // routed into the progressive path where an HLS playlist can't be parsed as media.
+            val isHls = videoUrl.contains(".m3u8", ignoreCase = true) ||
+                videoUrl.contains("manifest", ignoreCase = true)
+            val mediaSource = if (isHls) {
+                HlsMediaSource.Factory(httpDataSourceFactory)
                     .setAllowChunklessPreparation(true)
                     .createMediaSource(mediaItem)
-                setMediaSource(hlsSource)
             } else {
-                setMediaItem(mediaItem)
+                // Progressive sources (e.g. direct .mov/.mp4 files) also need the lenient
+                // timeouts and cross-protocol redirect handling, otherwise CDN redirects or
+                // slow-to-respond hosts silently fail against ExoPlayer's stock 8s defaults.
+                val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+                ProgressiveMediaSource.Factory(dataSourceFactory)
+                    .createMediaSource(mediaItem)
             }
+            setMediaSource(mediaSource)
 
             prepare()
             playWhenReady = true
@@ -93,6 +114,7 @@ fun NativeVideoPlayer(
                     }
                 } else {
                     playbackFailed = true
+                    onError()
                 }
             }
         })

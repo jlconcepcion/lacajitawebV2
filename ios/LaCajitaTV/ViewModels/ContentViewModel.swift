@@ -64,6 +64,28 @@ final class ContentViewModel: ObservableObject {
         return baseList
     }
 
+    /// Sections rendered as horizontal carousels on the main feed (finding #1):
+    /// Favoritos first (when non-empty), then every backend category in order.
+    var carouselSections: [(title: String, items: [MediaItem])] {
+        var sections: [(title: String, items: [MediaItem])] = []
+        if !favoritesStore.favoriteItems.isEmpty {
+            sections.append(("Favoritos", favoritesStore.favoriteItems))
+        }
+        for category in feed?.categories ?? [] {
+            sections.append((category.name, category.content))
+        }
+        return sections
+    }
+
+    /// Searches across every category and favorites, used once the tabs stop being exclusive filters.
+    var searchResults: [MediaItem] {
+        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return [] }
+        let all = (feed?.categories.flatMap { $0.content } ?? []) + favoritesStore.favoriteItems
+        var seen = Set<String>()
+        return all.filter { seen.insert($0.id).inserted && $0.title.lowercased().contains(q) }
+    }
+
     func loadFeed() async {
         isLoading = true
         errorMessage = nil

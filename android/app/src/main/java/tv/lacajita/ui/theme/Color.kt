@@ -7,8 +7,8 @@ val SurfaceDark = Color(0xFF1E293B)
 val SurfaceCard = Color(0xFF182234)
 val SurfaceElevated = Color(0xFF334155)
 
-val PrimaryCyan = Color(0xFF38BDF8)
-val PrimaryCyanDark = Color(0xFF0284C7)
+val PrimaryPurple = Color(0xFF6C3194)
+val PrimaryPurpleDark = Color(0xFF462060)
 val SecondaryPink = Color(0xFFF43F5E)
 val LiveRed = Color(0xFFEF4444)
 

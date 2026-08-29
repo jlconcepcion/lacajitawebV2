@@ -11,8 +11,4 @@
         <item name="android:navigationBarColor">#0F172A</item>
         <item name="android:windowBackground">#0F172A</item>
     </style>
-
-    <style name="AppTheme.NoActionBarLaunch" parent="AppTheme.NoActionBar">
-        <item name="android:windowBackground">@drawable/splash</item>
-    </style>
 </resources>
