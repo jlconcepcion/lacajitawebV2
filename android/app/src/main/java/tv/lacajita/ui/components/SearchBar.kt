@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,7 +54,7 @@ fun SearchBar(
         contentAlignment = Alignment.CenterEnd
     ) {
         if (!isExpanded) {
-            IconButton(
+            TvIconButton(
                 onClick = { isExpanded = true },
                 modifier = Modifier
                     .size(36.dp)
@@ -113,7 +112,7 @@ fun SearchBar(
                     )
                 }
 
-                IconButton(
+                TvIconButton(
                     onClick = {
                         if (query.isNotEmpty()) {
                             onQueryChange("")

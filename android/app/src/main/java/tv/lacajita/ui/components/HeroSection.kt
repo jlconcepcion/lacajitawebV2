@@ -114,7 +114,7 @@ fun HeroSection(
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
+                        TvIconButton(
                             onClick = { onToggleFavorite(currentItem) },
                             modifier = Modifier.size(36.dp)
                         ) {
@@ -126,7 +126,7 @@ fun HeroSection(
                             )
                         }
 
-                        IconButton(
+                        TvIconButton(
                             onClick = { onOpenInfo(currentItem) },
                             modifier = Modifier.size(36.dp)
                         ) {

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import tv.lacajita.data.model.MediaItem
+import tv.lacajita.ui.components.TvIconButton
 import tv.lacajita.ui.theme.LiveRed
 import tv.lacajita.ui.theme.PrimaryPurple
 
@@ -107,8 +108,9 @@ fun PlaybackArea(
         }
 
         // Top-right / Bottom-right Fullscreen Button
-        IconButton(
+        TvIconButton(
             onClick = onToggleFullscreen,
+            shape = RoundedCornerShape(8.dp),
             modifier = Modifier
                 .padding(8.dp)
                 .align(Alignment.TopEnd)

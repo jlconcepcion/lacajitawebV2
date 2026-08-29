@@ -1,7 +1,6 @@
 package tv.lacajita.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -78,8 +77,9 @@ fun SeriesDetailScreen(
                             )
                     )
 
-                    IconButton(
+                    TvIconButton(
                         onClick = onClose,
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .padding(8.dp)
                             .align(Alignment.TopStart)
@@ -92,8 +92,9 @@ fun SeriesDetailScreen(
                         )
                     }
 
-                    IconButton(
+                    TvIconButton(
                         onClick = onToggleFavorite,
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .padding(8.dp)
                             .align(Alignment.TopEnd)
@@ -240,7 +241,7 @@ private fun EpisodeListItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .tvFocusableClickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically

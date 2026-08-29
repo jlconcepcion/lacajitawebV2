@@ -55,7 +55,7 @@ fun InfoDialog(
                         )
                     )
 
-                    IconButton(
+                    TvIconButton(
                         onClick = onDismiss,
                         modifier = Modifier.size(32.dp)
                     ) {

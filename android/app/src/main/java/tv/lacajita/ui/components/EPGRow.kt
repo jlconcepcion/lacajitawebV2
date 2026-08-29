@@ -2,7 +2,6 @@ package tv.lacajita.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,15 +37,16 @@ fun EPGRow(
     modifier: Modifier = Modifier
 ) {
     val borderColor = if (isSelected) PrimaryPurple else GlassBorder
+    val shape = RoundedCornerShape(12.dp)
 
     Card(
-        shape = RoundedCornerShape(12.dp),
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = if (isSelected) SurfaceElevated else SurfaceCard),
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clickable { onSelect(item) }
+            .tvFocusableClickable(shape = shape) { onSelect(item) }
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
@@ -139,7 +139,7 @@ fun EPGRow(
             }
 
             // Favorite button
-            IconButton(
+            TvIconButton(
                 onClick = { onToggleFavorite(item) },
                 modifier = Modifier.size(36.dp)
             ) {
