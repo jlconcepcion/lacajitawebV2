@@ -7,12 +7,12 @@ Guía completa para compilar la app y generar un artefacto listo para subir a Go
 ```
 App ID:        tv.lacajita.app
 App Name:      La Cajita TV
-Framework:     Vite + React 18, empaquetado con Capacitor 8 (WebView)
+Framework:     Kotlin nativo + Jetpack Compose (ver MIGRATION_NATIVE_KOTLIN_SWIFT.md)
 minSdk:        24
 targetSdk:     36
 compileSdk:    36
-versionCode:   2   (android/app/build.gradle)
-versionName:   1.0.1
+versionCode:   ver android/variables.gradle
+versionName:   ver android/variables.gradle
 Keystore:      android/app/lacajita-key.jks  (NO está en git — *.jks ignorado)
 ```
 
@@ -20,15 +20,12 @@ Keystore:      android/app/lacajita-key.jks  (NO está en git — *.jks ignorado
 
 ## 1. Prerrequisitos
 
-- Node.js 18+ y npm
 - Android SDK (Android Studio, o solo `cmdline-tools` + `platform-tools`)
 - Variable de entorno `ANDROID_HOME` / `android/local.properties` apuntando al SDK (ya configurado localmente)
 - JDK 17 (el que trae Android Studio sirve)
 - El keystore de release `lacajita-key.jks` y sus contraseñas reales. **Si no lo tienes, ve a la sección 2.1** — sin este archivo no puedes firmar una release válida para Play Store, y si alguna vez subiste una versión anterior, DEBES usar el mismo keystore (Play Store rechaza AAB firmados con una clave distinta a la original).
 
-```bash
-npm install
-```
+> La app es Kotlin nativo (Jetpack Compose) — no hay paso de `npm install`/`npm run build` para la app Android. El `package.json`/Vite de la raíz del repo corresponde a la versión web (PWA), un target independiente.
 
 ---
 
@@ -88,13 +85,6 @@ defaultConfig {
 ## 4. Compilar
 
 ```bash
-# 1. Build del frontend (React/Vite) -> genera dist/
-npm run build
-
-# 2. Sincronizar los assets web dentro del proyecto Android
-npx cap sync android
-
-# 3. Compilar el bundle firmado para Play Store
 cd android
 ./gradlew clean
 ./gradlew bundleRelease
@@ -122,10 +112,10 @@ Debe imprimir `jar verified.` al final.
 
 ```
 CÓDIGO
-☐ npm run build sin errores ni warnings de seguridad nuevos
-☐ versionCode incrementado respecto a la última versión publicada
-☐ versionName actualizado
-☐ Probado en dispositivo/emulador (npx cap run android, o instalar el APK release)
+☐ ./gradlew compileDebugKotlin (o assembleDebug) sin errores
+☐ versionCode incrementado respecto a la última versión publicada (android/variables.gradle)
+☐ versionName actualizado (android/variables.gradle)
+☐ Probado en dispositivo/emulador (instalar el APK debug o release)
 
 COMPILACIÓN
 ☐ ./gradlew bundleRelease completó exitosamente

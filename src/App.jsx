@@ -14,7 +14,7 @@ import { useFavorites }  from "./hooks/useFavorites";
 import { useEpisodes }   from "./hooks/useEpisodes";
 
 import "./App.css";
-import appLogo from "../images/app-icon.png";
+import appLogo from "./images/logo-wordmark.png";
 
 export default function LaCajitaTV() {
   const { data, loading, error, retryFetch } = useFeed();
