@@ -1,0 +1,40 @@
+name: LaCajitaTV
+options:
+  bundleIdPrefix: tv.lacajita
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  MARKETING_VERSION: "6"
+  CURRENT_PROJECT_VERSION: "411"
+targets:
+  LaCajitaTV:
+    type: application
+    platform: iOS
+    sources:
+      - path: LaCajitaTV
+        excludes:
+          - "Info.plist"
+    info:
+      path: LaCajitaTV/Info.plist
+      properties:
+        CFBundleDisplayName: LaCajitaTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tv.lacajita.app
+        PRODUCT_NAME: LaCajitaTV
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"   # iPhone + iPad
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: TU_TEAM_ID    # Membership -> Team ID en developer.apple.com
+        PROVISIONING_PROFILE_SPECIFIER: "LaCajitaTV App Store"
+        CODE_SIGN_IDENTITY: "Apple Distribution"
+    entitlements:
+      path: LaCajitaTV/LaCajitaTV.entitlements
+      properties: {}
+schemes:
+  LaCajitaTV:
+    build:
+      targets:
+        LaCajitaTV: all
+    archive:
+      config: Release
