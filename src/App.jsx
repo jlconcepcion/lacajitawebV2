@@ -2,85 +2,120 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { App as CapApp } from "@capacitor/app";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 
-import PlaybackArea  from "./components/PlaybackArea";
-import EPGRow        from "./components/EPGRow";
-import SearchBar     from "./components/SearchBar";
-import InfoModal     from "./components/InfoModal";
+import WebHeader from "./components/WebHeader";
+import PlaybackArea from "./components/PlaybackArea";
+import ContentGrid from "./components/ContentGrid";
+import InfoModal from "./components/InfoModal";
 import SkeletonLoader from "./components/SkeletonLoader";
 import OfflineBanner from "./components/OfflineBanner";
+import NextEpisodeToast from "./components/NextEpisodeToast";
+import SuggestionsPanel from "./components/SuggestionsPanel";
+import StillWatchingModal from "./components/StillWatchingModal";
 
-import { useFeed }       from "./hooks/useFeed";
-import { useFavorites }  from "./hooks/useFavorites";
-import { useEpisodes }   from "./hooks/useEpisodes";
+import { useFeed } from "./hooks/useFeed";
+import { useFavorites } from "./hooks/useFavorites";
+import { useEpisodes } from "./hooks/useEpisodes";
+import { useTheme } from "./hooks/useTheme";
+import { getLiveChannels, isLiveItem, getNextItemToPlay } from "./utils/mediaUtils";
 
 import "./App.css";
-import appLogo from "./images/logo-wordmark.png";
 
 export default function LaCajitaTV() {
   const { data, loading, error, retryFetch } = useFeed();
-  const { favIds, favItems, toggleFavorite }  = useFavorites();
-  const { rowEpisodes, loadAndStore }          = useEpisodes();
+  const { favIds, favItems, toggleFavorite } = useFavorites();
+  const { rowEpisodes, loadAndStore } = useEpisodes();
+  const { theme, toggleTheme } = useTheme();
 
-  const [activeTab, setActiveTab]   = useState(null);
-  const [selected, setSelected]     = useState(null);
+  const [activeTab, setActiveTab] = useState("Inicio");
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [selected, setSelected] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [showModal, setShowModal]   = useState(false);
+  const [showModal, setShowModal] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
-  const [isOnline, setIsOnline]     = useState(navigator.onLine);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+  // ── Autoplay / Countdown state ────────────────────────────────────────
+  const [nextEpInfo, setNextEpInfo]                 = useState(null);
+  const [countdown, setCountdown]                   = useState(15);
+  const [autoplayCancelled, setAutoplayCancelled]   = useState(false);
+  const [consecutiveAutoplayCount, setConsecutiveAutoplayCount] = useState(0);
+  const [stillWatchingItem, setStillWatchingItem]   = useState(null);
+
+  const countdownRef                = useRef(null);
+  const autoplayCancelledRef        = useRef(false);   // mirrors autoplayCancelled
+  const isCountingDownRef           = useRef(false);   // true while interval is live
+  const rowEpisodesRef              = useRef({});      // mirrors rowEpisodes
+  const consecutiveAutoplayRef      = useRef(0);       // mirrors consecutiveAutoplayCount
+  const dataRef                     = useRef(null);    // mirrors data
+
+  // Keep refs in sync
+  useEffect(() => { autoplayCancelledRef.current = autoplayCancelled; }, [autoplayCancelled]);
+  useEffect(() => { rowEpisodesRef.current = rowEpisodes; }, [rowEpisodes]);
+  useEffect(() => { consecutiveAutoplayRef.current = consecutiveAutoplayCount; }, [consecutiveAutoplayCount]);
+  useEffect(() => { dataRef.current = data; }, [data]);
+
+  // ── Series-finished suggestions state ────────────────────────────────
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [finishedSeries, setFinishedSeries]   = useState(null);
 
   // ── Online/offline detection ────────────────────────────────────────────
   useEffect(() => {
-    const goOnline  = () => setIsOnline(true);
+    const goOnline = () => setIsOnline(true);
     const goOffline = () => setIsOnline(false);
-    window.addEventListener("online",  goOnline);
+    window.addEventListener("online", goOnline);
     window.addEventListener("offline", goOffline);
     return () => {
-      window.removeEventListener("online",  goOnline);
+      window.removeEventListener("online", goOnline);
       window.removeEventListener("offline", goOffline);
     };
   }, []);
 
-  // ── Android back button ─────────────────────────────────────────────────
-  // Refs keep the listener callback up-to-date without re-registering it.
-  // Re-registering on every state change stacks multiple listeners and creates
-  // a race condition where handler is undefined at cleanup → app closes instead
-  // of being minimized.
-  const showModalRef   = useRef(showModal);
+  // ── Android back button fallback ────────────────────────────────────────
+  const showModalRef = useRef(showModal);
   const searchQueryRef = useRef(searchQuery);
-  // Ref que congela 'selected' en el momento exacto en que termina un episodio.
-  // Evita race condition: si el usuario cambia de contenido justo cuando el video
-  // dispara 'ended', el auto-advance NO se aplica a la nueva selección.
-  const selectedRef    = useRef(selected);
-  useEffect(() => { showModalRef.current   = showModal;   }, [showModal]);
+  const selectedRef = useRef(selected);
+  useEffect(() => { showModalRef.current = showModal; }, [showModal]);
   useEffect(() => { searchQueryRef.current = searchQuery; }, [searchQuery]);
-  useEffect(() => { selectedRef.current    = selected;    }, [selected]);
+  useEffect(() => { selectedRef.current = selected; }, [selected]);
 
   useEffect(() => {
     let handle = null;
     CapApp.addListener("backButton", () => {
-      if (showModalRef.current)   { setShowModal(false);  return; }
-      if (searchQueryRef.current) { setSearchQuery("");   return; }
+      if (showModalRef.current) { setShowModal(false); return; }
+      if (searchQueryRef.current) { setSearchQuery(""); return; }
       CapApp.minimizeApp();
     })
-      .then(h  => { handle = h; })
-      .catch(() => {}); // Not running in Capacitor (browser preview) — ignore
+      .then((h) => { handle = h; })
+      .catch(() => {});
     return () => { handle?.remove(); };
-  }, []); // ← empty: register ONCE, never re-register
+  }, []);
 
-  // ── Sync first tab & hero after data loads ──────────────────────────────
+  // ── Sync initial hero selection ────────────────────────────────────────
   useEffect(() => {
     if (!data) return;
-    const firstCat = data.categories?.[0]?.name;
-    setActiveTab(firstCat || "Favoritos");
-    setSelected(data.heroContent || data.liveFeed || data.categories?.[0]?.content?.[0] || null);
+    const categories = data.categories || [];
+    const liveChannels = getLiveChannels(data);
+    setSelected(liveChannels[0] || data.heroContent || data.liveFeed || categories[0]?.content?.[0] || null);
   }, [data]);
 
-  // ── Reset video progress on item change ────────────────────────────────
+  // ── Reset progress on selection change ────────────────────────────────
   useEffect(() => { setVideoProgress(0); }, [selected]);
 
-  // ── Handle item selection ───────────────────────────────────────────────
+  // ── Handle item selection ──────────────────────────────────────────────
   const handleSelect = useCallback(async (item, ep) => {
     try { await Haptics.impact({ style: ImpactStyle.Light }); } catch {}
+    // Clear any active countdown and reset consecutive count on explicit click
+    setNextEpInfo(null);
+    setAutoplayCancelled(false);
+    autoplayCancelledRef.current = false;
+    isCountingDownRef.current    = false;
+    setShowSuggestions(false);
+    setFinishedSeries(null);
+    setStillWatchingItem(null);
+    setConsecutiveAutoplayCount(0);
+    consecutiveAutoplayRef.current = 0;
+    if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null; }
+
     if (item.is_series && !ep) {
       const eps = await loadAndStore(item.id);
       const firstEp = eps[0] || null;
@@ -90,205 +125,451 @@ export default function LaCajitaTV() {
     } else {
       setSelected(item);
     }
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }, [loadAndStore]);
 
-  // ── Auto-play next episode on video end (loop) ─────────────────────────
-  // Episodios ordenados desc (más reciente = índice 0, más antiguo = último).
-  // Al terminar el último episodio, % eps.length regresa al índice 0 (loop).
-  //
-  // Usa selectedRef (snapshot en el momento del evento 'ended') para protegerse
-  // de race condition: si el usuario ya cambió de contenido antes de que el
-  // evento disparara, el auto-advance se descarta y no interrumpe la nueva selección.
+  // ── Advance to next video (or trigger Still Watching modal if count >= 4) ──
+  const advanceNextVideo = useCallback((nextMedia) => {
+    const nextCount = consecutiveAutoplayRef.current + 1;
+    if (nextCount >= 4) {
+      setStillWatchingItem(nextMedia);
+      setConsecutiveAutoplayCount(nextCount);
+      consecutiveAutoplayRef.current = nextCount;
+      return;
+    }
+    setConsecutiveAutoplayCount(nextCount);
+    consecutiveAutoplayRef.current = nextCount;
+    setSelected(nextMedia);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  // ── Start the 15-second countdown to next video/episode ─────────────────────
+  const startCountdown = useCallback((currentSnap, nextMedia) => {
+    if (isCountingDownRef.current) return; // guard double-trigger
+    isCountingDownRef.current = true;
+    const nextEp = nextMedia.selectedEpisode || null;
+    setNextEpInfo({ episode: nextEp, seriesItem: nextMedia });
+    setCountdown(15);
+    if (countdownRef.current) clearInterval(countdownRef.current);
+
+    let secs = 15;
+    countdownRef.current = setInterval(() => {
+      secs -= 1;
+      setCountdown(secs);
+      if (secs <= 0) {
+        clearInterval(countdownRef.current);
+        countdownRef.current = null;
+        isCountingDownRef.current = false;
+        setNextEpInfo(null);
+        // Auto-advance only if not cancelled in the meantime
+        if (!autoplayCancelledRef.current) {
+          advanceNextVideo(nextMedia);
+        }
+      }
+    }, 1000);
+  }, [advanceNextVideo]);
+
+  // ── Cancel autoplay (user pressed cancel) ─────────────────────────────
+  const handleCancelAutoplay = useCallback(() => {
+    if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null; }
+    isCountingDownRef.current = false;
+    setNextEpInfo(null);
+    setAutoplayCancelled(true);
+    autoplayCancelledRef.current = true;
+  }, []);
+
+  // ── Play next now (user pressed "Ver ahora") ──────────────────────────
+  const handlePlayNow = useCallback(() => {
+    if (!nextEpInfo) return;
+    if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null; }
+    isCountingDownRef.current = false;
+    const { seriesItem } = nextEpInfo;
+    setNextEpInfo(null);
+    advanceNextVideo(seriesItem);
+  }, [nextEpInfo, advanceNextVideo]);
+
+  // ── Handle progress – triggers the 15-sec warning ──
+  const handleProgress = useCallback((prog) => {
+    const ratio = typeof prog === "number" ? prog : prog.ratio;
+    setVideoProgress(ratio);
+
+    if (typeof prog === "number" || !prog.duration) return;
+    const remaining = prog.duration - prog.currentTime;
+
+    // Use refs to avoid stale closure issues
+    if (autoplayCancelledRef.current) return;
+    if (isCountingDownRef.current)    return; // already running
+
+    const snap = selectedRef.current;
+    if (!snap || isLiveItem(snap)) return;
+
+    if (remaining > 0 && remaining <= 15) {
+      const nextMedia = getNextItemToPlay(snap, dataRef.current, rowEpisodesRef.current);
+      if (!nextMedia) return;
+      startCountdown(snap, nextMedia);
+    }
+  }, [startCountdown]);
+
+  // ── Auto-play / ended event handler ──────────────────────
   const handleEpisodeEnded = useCallback(() => {
-    const snap = selectedRef.current;           // estado exacto al momento de 'ended'
-    if (!snap?.is_series) return;               // no es serie → ignorar
+    const snap = selectedRef.current;
+    if (!snap || isLiveItem(snap)) return;
 
-    const eps = rowEpisodes[snap.id];
-    if (!eps || eps.length === 0) return;
+    // Stop any countdown
+    if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null; }
+    isCountingDownRef.current = false;
+    setNextEpInfo(null);
 
-    // Guard: si el usuario ya cambió a otro contenido, descartar el evento
-    if (selected?.id !== snap.id) return;
+    const nextMedia = getNextItemToPlay(snap, dataRef.current, rowEpisodesRef.current);
 
-    const currentIdx = eps.findIndex(ep => ep.id === snap.selectedEpisode?.id);
-    // currentIdx === -1 → episodio no encontrado → empezar desde el más reciente (0)
-    const safeIdx = currentIdx >= 0 ? currentIdx : -1;
-    const nextIdx  = (safeIdx + 1) % eps.length;
-    handleSelect(snap, eps[nextIdx]);
-  }, [selected, rowEpisodes, handleSelect]);
+    if (!nextMedia || autoplayCancelledRef.current) {
+      if (snap.is_series) {
+        setFinishedSeries(snap);
+        setShowSuggestions(true);
+      }
+      return;
+    }
 
-  // ── Handle tab change ──────────────────────────────────────────────────
+    advanceNextVideo(nextMedia);
+  }, [advanceNextVideo]);
+
+  // ── Handlers for Still Watching Modal ("¿Sigues viendo?") ─────────────
+  const handleContinueStillWatching = useCallback(() => {
+    if (stillWatchingItem) {
+      const nextMedia = stillWatchingItem;
+      setStillWatchingItem(null);
+      setConsecutiveAutoplayCount(0);
+      consecutiveAutoplayRef.current = 0;
+      setSelected(nextMedia);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [stillWatchingItem]);
+
+  const handleCancelStillWatching = useCallback(() => {
+    setStillWatchingItem(null);
+  }, []);
+
+  // ── Handle tab navigation ─────────────────────────────────────────────
   const handleTabChange = useCallback(async (tab) => {
     try { await Haptics.impact({ style: ImpactStyle.Light }); } catch {}
     setActiveTab(tab);
     setSearchQuery("");
+
+    // When user clicks Live TV, automatically select the first live channel for immediate playback
+    if (tab === "Live TV") {
+      const liveChannels = getLiveChannels(data);
+      if (liveChannels.length > 0) {
+        setSelected(liveChannels[0]);
+      }
+    }
+  }, [data]);
+
+  // ── Handle category selection ─────────────────────────────────────────
+  const handleCategorySelect = useCallback((categoryName) => {
+    setSelectedCategory(categoryName);
+    setActiveTab("Series");
+    setSearchQuery("");
   }, []);
 
-  // ── Handle favorite toggle ─────────────────────────────────────────────
+  // ── Handle favorite toggle ────────────────────────────────────────────
   const handleToggleFav = useCallback(async (item) => {
     try { await Haptics.impact({ style: ImpactStyle.Medium }); } catch {}
     toggleFavorite(item);
   }, [toggleFavorite]);
 
-  // ── Derive displayed list ───────────────────────────────────────────────
-  const tabs = data ? ["Favoritos", ...(data.categories || []).map((c) => c.name)] : [];
-  const isFavTab = activeTab === "Favoritos";
-  const currentCategory = data?.categories?.find((c) => c.name === activeTab);
-  const rawList  = isFavTab ? favItems : (currentCategory?.content || []);
-  const listItems = searchQuery
-    ? rawList.filter((i) => i.title?.toLowerCase().includes(searchQuery.toLowerCase()))
-    : rawList;
+  // ── Derived categories ────────────────────────────────────────────────
+  const categoryNames = (data?.categories || []).map((c) => c.name);
 
-  const heroItem   = selected || data?.heroContent || data?.liveFeed;
-  const isLiveHero = heroItem?.type === "live_feed";
+  // ── Hero content resolution ───────────────────────────────────────────
+  const heroItem = selected || getLiveChannels(data)[0] || data?.heroContent || data?.liveFeed;
+  const isLiveHero = isLiveItem(heroItem);
 
-  // ── Loading state ──────────────────────────────────────────────────────
+  // ── Loading state ─────────────────────────────────────────────────────
   if (loading) return <SkeletonLoader />;
 
-  // ── Error state ────────────────────────────────────────────────────────
-  if (error) return (
-    <div className="error-container">
-      <span className="error-icon">⚠️</span>
-      <h2>Error al cargar</h2>
-      <p>{error}</p>
-      <button className="retry-btn" onClick={retryFetch}>Reintentar</button>
-    </div>
-  );
+  // ── Error state ───────────────────────────────────────────────────────
+  if (error) {
+    return (
+      <div className="error-container">
+        <span className="error-icon">⚠️</span>
+        <h2>Error al cargar el portal</h2>
+        <p>{error}</p>
+        <button className="retry-btn" onClick={retryFetch}>Reintentar</button>
+      </div>
+    );
+  }
 
   return (
-    <div className="epg-app-container">
+    <div className="web-portal-app">
       <OfflineBanner isOnline={isOnline} />
 
-      {/* ── App Header ── */}
-      <header className="epg-app-header">
-        <img src={appLogo} alt="LaCajitaTV" className="epg-app-logo" />
-        <div className="header-right">
-          {favIds.size > 0 && (
-            <span className="fav-count-badge" aria-label={`${favIds.size} favoritos`}>
-              {favIds.size}
-            </span>
-          )}
-        </div>
-      </header>
+      {/* ── Web Portal Glassmorphic Header ── */}
+      <WebHeader
+        activeTab={activeTab}
+        selectedCategory={selectedCategory}
+        categories={categoryNames}
+        onTabChange={handleTabChange}
+        onCategorySelect={handleCategorySelect}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        favCount={favIds.size}
+        isOnline={isOnline}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
 
-      {/* ── Hero Video Area ── */}
-      {heroItem && (
-        <div className="epg-hero">
-          <PlaybackArea
-            item={heroItem}
-            onProgress={setVideoProgress}
-            onEnded={handleEpisodeEnded}
-          />
-          {isLiveHero && (
-            <div className="epg-hero-live">LIVE</div>
-          )}
-          <div className="epg-hero-progress">
-            <div
-              className="epg-hero-progress-inner"
-              style={{ width: isLiveHero ? "100%" : `${videoProgress * 100}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* ── Info Section below video ── */}
-      {heroItem && (
-        <div className="epg-info-bar">
-          <div className="epg-info-left">
-            <div className="epg-info-logo">
-              <img
-                src={heroItem.thumbnail}
-                alt="logo"
-                width="44"
-                height="44"
-                onError={(e) => e.target.style.display='none'}
+      {/* ── Main Web Content Container ── */}
+      <main className="web-portal-main">
+        {/* ── Cinematic Hero Banner ── */}
+        {heroItem && (
+          <section className="web-hero-banner">
+            <div className="web-hero-player-wrap">
+              <PlaybackArea
+                item={heroItem}
+                onProgress={handleProgress}
+                onEnded={handleEpisodeEnded}
               />
+
+              {/* ── Next Episode Toast (15-sec countdown) ── */}
+              {nextEpInfo && (
+                <NextEpisodeToast
+                  nextItem={nextEpInfo.seriesItem}
+                  nextEpisode={nextEpInfo.episode}
+                  countdown={countdown}
+                  onCancel={handleCancelAutoplay}
+                  onPlayNow={handlePlayNow}
+                />
+              )}
+
+              <div className="web-hero-progress-bar">
+                <div
+                  className="web-hero-progress-fill"
+                  style={{ width: isLiveHero ? "100%" : `${videoProgress * 100}%` }}
+                />
+              </div>
             </div>
-            <div className="epg-info-text">
-              <span className="epg-info-time">
-                {heroItem.duration
-                  ? `${Math.floor(heroItem.duration / 60)} min`
-                  : "En Vivo"}
-              </span>
-              <span className="epg-info-title">{heroItem.title}</span>
+
+            {/* Hero Detail Overlay / Info Meta */}
+            <div className="web-hero-meta-bar">
+              <div className="web-hero-meta-info">
+                {heroItem.thumbnail && (
+                  <img
+                    src={heroItem.thumbnail}
+                    alt={heroItem.title}
+                    className="web-hero-thumb-badge"
+                    onError={(e) => (e.target.style.display = "none")}
+                  />
+                )}
+                <div className="web-hero-text">
+                  <div className="web-hero-badges-row">
+                    {isLiveHero && <span className="hero-badge live">● EN VIVO</span>}
+                    {heroItem.category && <span className="hero-badge cat">{heroItem.category}</span>}
+                    {heroItem.duration && (
+                      <span className="hero-badge duration">
+                        {Math.floor(heroItem.duration / 60)} min
+                      </span>
+                    )}
+                    {heroItem.selectedEpisode && (
+                      <span className="hero-badge series">
+                        Cap. {heroItem.selectedEpisode.episode_number || heroItem.selectedEpisode.title}
+                      </span>
+                    )}
+                  </div>
+                  <h1 className="web-hero-title">{heroItem.title}</h1>
+                  {heroItem.selectedEpisode && (
+                    <p className="web-hero-subtitle" style={{ color: "#fde047", margin: "2px 0 0", fontSize: "15px", fontWeight: "600" }}>
+                      ▶ Reproduciendo: {heroItem.selectedEpisode.title}
+                    </p>
+                  )}
+                  {heroItem.description && (
+                    <p className="web-hero-desc">{heroItem.description}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="web-hero-actions">
+                <button
+                  className={`web-action-btn fav ${favIds.has(heroItem.id) ? "active" : ""}`}
+                  onClick={() => handleToggleFav(heroItem)}
+                  aria-label={favIds.has(heroItem.id) ? "Quitar de favoritos" : "Agregar a favoritos"}
+                >
+                  {favIds.has(heroItem.id) ? "❤️ Guardado" : "🤍 Favorito"}
+                </button>
+
+                <button
+                  className="web-action-btn info"
+                  onClick={() => setShowModal(true)}
+                  aria-label={
+                    heroItem.is_series
+                      ? "Ver lista de episodios"
+                      : isLiveHero
+                      ? "Guía EPG de programación"
+                      : "Más información"
+                  }
+                >
+                  {heroItem.is_series
+                    ? "📋 Lista de Episodios"
+                    : isLiveHero
+                    ? "📺 EPG"
+                    : "ⓘ Detalle"}
+                </button>
+              </div>
             </div>
-          </div>
-          <div className="epg-info-right">
-            <button
-              className={`epg-icon-btn fav-hero-btn ${heroItem && favIds.has(heroItem.id) ? 'fav-active' : ''}`}
-              onClick={() => heroItem && handleToggleFav(heroItem)}
-              aria-label={heroItem && favIds.has(heroItem.id) ? "Quitar de favoritos" : "Agregar a favoritos"}
-            >
-              {heroItem && favIds.has(heroItem.id) ? "❤️" : "🤍"}
-            </button>
-            <button
-              className="epg-icon-btn"
-              onClick={() => setShowModal(true)}
-              aria-label="Información del programa"
-            >
-              ⓘ
-            </button>
-          </div>
-        </div>
-      )}
+          </section>
+        )}
 
-      {/* ── Tabs (Pills) ── */}
-      <nav className="epg-tabs-wrapper" aria-label="Categorías">
-        {tabs.map((tab) => (
-          <button
-            key={tab}
-            id={`tab-${tab.replace(/\s+/g, '-').toLowerCase()}`}
-            onClick={() => handleTabChange(tab)}
-            className={`epg-tab ${activeTab === tab ? 'active' : ''}`}
-            aria-selected={activeTab === tab}
-            role="tab"
-          >
-            {tab}
-            {tab === "Favoritos" && favIds.size > 0 && (
-              <span className="tab-count">{favIds.size}</span>
-            )}
-          </button>
-        ))}
-      </nav>
-
-      {/* ── Search Bar ── */}
-      <SearchBar value={searchQuery} onChange={setSearchQuery} />
-
-      {/* ── EPG Guide / Content List ── */}
-      <main className="epg-content">
-        <h2 className="epg-section-title">
-          {searchQuery ? `Resultados para "${searchQuery}"` : activeTab}
-        </h2>
-
-        {isFavTab && favItems.length === 0 && !searchQuery ? (
-          <div className="fav-empty">
-            <span className="fav-empty-icon">🤍</span>
-            <p>Aún no tienes favoritos.</p>
-            <p>Toca el corazón en cualquier canal o programa para guardarlo aquí.</p>
-          </div>
-        ) : listItems.length === 0 ? (
-          <div className="fav-empty">
-            <span className="fav-empty-icon">🔍</span>
-            <p>No se encontraron resultados para "{searchQuery}".</p>
-          </div>
-        ) : (
-          <div className="epg-list">
-            {listItems.map((item) => (
-              <EPGRow
-                key={item.id}
-                item={item}
-                episodes={rowEpisodes[item.id]}
+        {/* ── Content Body Section ── */}
+        <div className="web-content-body">
+          {searchQuery ? (
+            /* Search View */
+            <ContentGrid
+              title={`Resultados de búsqueda: "${searchQuery}"`}
+              items={[
+                ...(data?.liveFeed ? [data.liveFeed] : []),
+                ...(data?.categories?.flatMap((c) => c.content || []) || []),
+              ].filter((i) => i.title?.toLowerCase().includes(searchQuery.toLowerCase()))}
+              rowEpisodes={rowEpisodes}
+              selectedId={selected?.id}
+              selectedEpisodeId={selected?.selectedEpisode?.id}
+              favIds={favIds}
+              onSelect={handleSelect}
+              onToggleFavorite={handleToggleFav}
+              onLoadEpisodes={loadAndStore}
+              emptyMessage={`No se encontraron títulos que coincidan con "${searchQuery}".`}
+            />
+          ) : activeTab === "Live TV" ? (
+            /* Live TV View */
+            <ContentGrid
+              title="🔴 Transmisión En Vivo (Live TV)"
+              items={getLiveChannels(data)}
+              rowEpisodes={rowEpisodes}
+              selectedId={selected?.id}
+              selectedEpisodeId={selected?.selectedEpisode?.id}
+              favIds={favIds}
+              onSelect={handleSelect}
+              onToggleFavorite={handleToggleFav}
+              onLoadEpisodes={loadAndStore}
+              emptyMessage="No hay transmisiones en vivo disponibles en este momento."
+            />
+          ) : activeTab === "Series" ? (
+            /* Series View (Filter by selectedCategory if specified) */
+            selectedCategory ? (
+              <ContentGrid
+                title={`Categoría: ${selectedCategory}`}
+                items={
+                  data?.categories?.find(
+                    (c) => c.name.trim().toLowerCase() === selectedCategory.trim().toLowerCase()
+                  )?.content || []
+                }
+                rowEpisodes={rowEpisodes}
                 selectedId={selected?.id}
                 selectedEpisodeId={selected?.selectedEpisode?.id}
+                favIds={favIds}
                 onSelect={handleSelect}
+                onToggleFavorite={handleToggleFav}
+                onLoadEpisodes={loadAndStore}
+                emptyMessage={`No hay contenidos disponibles en la categoría "${selectedCategory}".`}
               />
-            ))}
-          </div>
-        )}
+            ) : (
+              /* All Series Categories */
+              (data?.categories || [])
+                .filter(
+                  (c) =>
+                    !c.name.toLowerCase().includes("live") &&
+                    !c.name.toLowerCase().includes("en vivo")
+                )
+                .map((cat) => (
+                  <ContentGrid
+                    key={cat.name}
+                    title={cat.name}
+                    items={cat.content || []}
+                    rowEpisodes={rowEpisodes}
+                    selectedId={selected?.id}
+                    selectedEpisodeId={selected?.selectedEpisode?.id}
+                    favIds={favIds}
+                    onSelect={handleSelect}
+                    onToggleFavorite={handleToggleFav}
+                    onLoadEpisodes={loadAndStore}
+                  />
+                ))
+            )
+          ) : activeTab === "Favoritos" ? (
+            /* Favoritos View */
+            <ContentGrid
+              title="Mis Contenidos Favoritos"
+              items={favItems}
+              rowEpisodes={rowEpisodes}
+              selectedId={selected?.id}
+              selectedEpisodeId={selected?.selectedEpisode?.id}
+              favIds={favIds}
+              onSelect={handleSelect}
+              onToggleFavorite={handleToggleFav}
+              onLoadEpisodes={loadAndStore}
+              emptyMessage="Aún no tienes favoritos guardados. Toca el corazón en cualquier serie o canal para conservarlo aquí."
+            />
+          ) : (
+            /* Inicio View — All Series Categories (Live TV accessible via menu) */
+            <>
+              {(data?.categories || [])
+                .filter(
+                  (c) =>
+                    !c.name.toLowerCase().includes("live") &&
+                    !c.name.toLowerCase().includes("en vivo")
+                )
+                .map((cat) => (
+                  <ContentGrid
+                    key={cat.name}
+                    title={cat.name}
+                    items={cat.content || []}
+                    rowEpisodes={rowEpisodes}
+                    selectedId={selected?.id}
+                    selectedEpisodeId={selected?.selectedEpisode?.id}
+                    favIds={favIds}
+                    onSelect={handleSelect}
+                    onToggleFavorite={handleToggleFav}
+                    onLoadEpisodes={loadAndStore}
+                  />
+                ))}
+            </>
+          )}
+        </div>
       </main>
 
-      {/* ── Info Modal ── */}
+      {/* ── Footer ── */}
+      <footer className="web-portal-footer">
+        <p>© {new Date().getFullYear()} LaCajitaTV — Portal Web OTT/IPTV. Todos los derechos reservados.</p>
+      </footer>
+
+      {/* ── Detail Info Modal ── */}
       {showModal && heroItem && (
-        <InfoModal item={heroItem} onClose={() => setShowModal(false)} />
+        <InfoModal
+          item={heroItem}
+          episodes={heroItem?.id ? (rowEpisodes[heroItem.id] || []) : []}
+          onPlayEpisode={handleSelect}
+          onClose={() => setShowModal(false)}
+        />
+      )}
+
+      {/* ── Series-finished Suggestions Panel ── */}
+      {showSuggestions && finishedSeries && (
+        <SuggestionsPanel
+          finishedItem={finishedSeries}
+          allItems={[
+            ...(data?.liveFeed ? [data.liveFeed] : []),
+            ...(data?.categories?.flatMap((c) => c.content || []) || []),
+          ]}
+          onSelect={handleSelect}
+          onDismiss={() => { setShowSuggestions(false); setFinishedSeries(null); }}
+        />
+      )}
+
+      {/* ── Still Watching Modal ("¿Sigues viendo?" after 4 autoplays) ── */}
+      {stillWatchingItem && (
+        <StillWatchingModal
+          nextItem={stillWatchingItem}
+          onContinue={handleContinueStillWatching}
+          onCancel={handleCancelStillWatching}
+        />
       )}
     </div>
   );

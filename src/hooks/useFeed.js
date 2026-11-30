@@ -15,7 +15,20 @@ export function useFeed() {
         setLoading(true);
         setError(null);
         const json = await fetchFeed();
-        if (!cancelled) setData(json);
+        if (!cancelled) {
+          if (json?.categories) {
+            json.categories.forEach((cat) => {
+              if (cat.vast_tag_url && Array.isArray(cat.content)) {
+                cat.content.forEach((item) => {
+                  if (item && !item.vast_tag_url) {
+                    item.vast_tag_url = cat.vast_tag_url;
+                  }
+                });
+              }
+            });
+          }
+          setData(json);
+        }
       } catch (e) {
         if (!cancelled) {
           const errorMessage = e instanceof ApiError

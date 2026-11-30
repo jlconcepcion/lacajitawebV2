@@ -14,7 +14,8 @@ export function useEpisodes() {
     try {
       const data = await fetchEpisodes(seriesId);
       const raw  = (data.success && data.episodes) ? data.episodes : [];
-      const eps  = [...raw].sort((a, b) => (b.episode_number ?? 0) - (a.episode_number ?? 0));
+      // Sort episodes in ascending order (Episode 1, Episode 2...)
+      const eps  = [...raw].sort((a, b) => (a.episode_number ?? 0) - (b.episode_number ?? 0));
       episodeCache.current.set(seriesId, eps);
       return eps;
     } catch (error) {

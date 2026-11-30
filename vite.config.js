@@ -5,6 +5,9 @@ export default defineConfig({
   plugins: [react()],
   base: './',
   server: {
+    host: true,
+    port: 5173,
+    open: true,
     headers: {
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'SAMEORIGIN',
