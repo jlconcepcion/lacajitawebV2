@@ -1,7 +1,7 @@
 import { validateApiUrl, validateItemId } from './validation.js';
 
-const API_BASE = import.meta.env.VITE_API_BASE;
-const APP_ID = import.meta.env.VITE_APP_ID;
+const API_BASE = import.meta.env.VITE_API_BASE || 'https://tvappbuilder.com/API/V1/embed';
+const APP_ID = import.meta.env.VITE_APP_ID || '141';
 const API_VERSION = '1.0.0';
 const REQUEST_TIMEOUT = 10000;
 
