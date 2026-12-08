@@ -1,24 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import appLogo from "../images/logo-wordmark.png";
 
-// Category icon mapper helper
-function getCategoryIcon(name) {
-  if (!name) return "📺";
-  const lower = name.toLowerCase();
-  if (lower.includes("noticia") || lower.includes("news")) return "📰";
-  if (lower.includes("show") || lower.includes("serie") || lower.includes("variedad")) return "🎬";
-  if (lower.includes("deporte") || lower.includes("sport")) return "⚽";
-  if (lower.includes("cocina") || lower.includes("food") || lower.includes("chef")) return "🍳";
-  if (lower.includes("fashion") || lower.includes("moda")) return "✨";
-  if (lower.includes("opin") || lower.includes("talk") || lower.includes("entrevista")) return "🎙️";
-  if (lower.includes("life") || lower.includes("salud") || lower.includes("estilo")) return "🌿";
-  if (lower.includes("músi") || lower.includes("music")) return "🎵";
-  if (lower.includes("infan") || lower.includes("kid") || lower.includes("niño")) return "🎨";
-  if (lower.includes("cine") || lower.includes("pelí") || lower.includes("movie")) return "🍿";
-  if (lower.includes("relig") || lower.includes("fe") || lower.includes("iglesia")) return "🕊️";
-  return "📺";
-}
-
 export default function WebHeader({
   activeTab,
   selectedCategory,
@@ -136,7 +118,7 @@ export default function WebHeader({
               onCategorySelect(null);
             }}
           >
-            🔴 Live TV
+            Live TV
           </button>
 
           {/* 3. Series (With Custom Category Icons Dropdown) */}
@@ -159,7 +141,7 @@ export default function WebHeader({
                   className={`web-dropdown-item ${!selectedCategory ? "active" : ""}`}
                   onClick={() => handleSubCategoryClick(null)}
                 >
-                  📺 Todas las Series
+                  Todas las Series
                 </button>
                 <div className="dropdown-divider" />
                 {seriesCategories.map((cat) => (
@@ -168,7 +150,7 @@ export default function WebHeader({
                     className={`web-dropdown-item ${selectedCategory === cat ? "active" : ""}`}
                     onClick={() => handleSubCategoryClick(cat)}
                   >
-                    <span className="cat-icon">{getCategoryIcon(cat)}</span> {cat}
+                    {cat}
                   </button>
                 ))}
               </div>
@@ -184,7 +166,7 @@ export default function WebHeader({
             }}
           >
             <span className="fav-tab-label">
-              ❤️ Favoritos
+              Favoritos
               {favCount > 0 && <span className="web-fav-badge">{favCount}</span>}
             </span>
           </button>
@@ -232,7 +214,7 @@ export default function WebHeader({
             title={theme === "dark" ? "Cambiar a Modo Claro" : "Cambiar a Modo Oscuro"}
             aria-label="Cambiar tema de la aplicación"
           >
-            {theme === "dark" ? "☀️ Claro" : "🌙 Oscuro"}
+            {theme === "dark" ? "Claro" : "Oscuro"}
           </button>
 
           {/* Mobile Hamburger Toggle */}
@@ -268,7 +250,7 @@ export default function WebHeader({
               setMobileMenuOpen(false);
             }}
           >
-            🔴 Live TV
+            Live TV
           </button>
 
           <div className="mobile-series-section">
@@ -289,7 +271,7 @@ export default function WebHeader({
                   className={`web-mobile-subnav-item ${selectedCategory === cat ? "active" : ""}`}
                   onClick={() => handleSubCategoryClick(cat)}
                 >
-                  {getCategoryIcon(cat)} {cat}
+                  {cat}
                 </button>
               ))}
             </div>
@@ -303,7 +285,7 @@ export default function WebHeader({
               setMobileMenuOpen(false);
             }}
           >
-            ❤️ Favoritos {favCount > 0 ? `(${favCount})` : ""}
+            Favoritos {favCount > 0 ? `(${favCount})` : ""}
           </button>
 
           <button
@@ -313,7 +295,7 @@ export default function WebHeader({
               setMobileMenuOpen(false);
             }}
           >
-            {theme === "dark" ? "☀️ Modo Claro" : "🌙 Modo Oscuro"}
+            {theme === "dark" ? "Modo Claro" : "Modo Oscuro"}
           </button>
         </div>
       )}
