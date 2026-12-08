@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import appLogo from "../images/logo-wordmark.png";
+import appLogo from "../images/logo-icon.png";
 
 export default function WebHeader({
   activeTab,
