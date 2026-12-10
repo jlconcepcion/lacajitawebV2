@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="LaCajitaTV — Tu app de televisión en vivo, series y canales favoritos." />
+    <meta name="theme-color" content="#6c3194" />
+    <!-- script-src has no 'unsafe-inline': the production bundle only loads
+         external module scripts, so inline script execution (e.g. via an
+         XSS payload) is blocked at the browser level. media-src/connect-src/
+         frame-src stay broad on purpose: the app aggregates arbitrary
+         third-party IPTV/embed sources whose domains aren't known ahead of
+         time (see SECURITY_AUDIT.md). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: http: blob:; media-src 'self' https: http: data: blob:; frame-src 'self' https: http:; connect-src 'self' https: http: wss: ws: blob: data:; object-src 'none';" />
+    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+    <meta http-equiv="X-Frame-Options" content="SAMEORIGIN" />
+    <meta http-equiv="X-XSS-Protection" content="1; mode=block" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>LaCajitaTV</title>
+    <link rel="icon" type="image/png" sizes="48x48" href="./icon-48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="./icon-96.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="LaCajitaTV" />
+    <meta property="og:description" content="Tu app de televisión en vivo, series y canales favoritos." />
+    <meta property="og:image" content="/social-preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="LaCajitaTV" />
+    <meta name="twitter:description" content="Tu app de televisión en vivo, series y canales favoritos." />
+    <meta name="twitter:image" content="/social-preview.png" />
+    <!-- Non-blocking Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" />
+    <script type="module" crossorigin src="./assets/index-S3eFg8Go.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/react-vendor-wGySg1uH.js">
+    <link rel="modulepreload" crossorigin href="./assets/capacitor-DEyyzWgk.js">
+    <link rel="modulepreload" crossorigin href="./assets/hls-xeo-W7rp.js">
+    <link rel="modulepreload" crossorigin href="./assets/dompurify-OCMfzXPk.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-ByZTbuxL.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
