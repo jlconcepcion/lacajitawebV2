@@ -7,7 +7,7 @@ import { isLiveItem } from "../utils/mediaUtils.js";
 import { fetchAndParseVast } from "../utils/vastParser.js";
 import AdPlayer from "./AdPlayer.jsx";
 
-export default function PlaybackArea({ item, onProgress, onEnded, onOpenEpg, getSyncedNow }) {
+export default function PlaybackArea({ item, onProgress, onEnded, getSyncedNow }) {
   const videoRef   = useRef(null);
   const wrapperRef = useRef(null);
   const hlsRef     = useRef(null);
@@ -272,12 +272,9 @@ export default function PlaybackArea({ item, onProgress, onEnded, onOpenEpg, get
           video.muted = !video.muted;
           setIsMuted(video.muted);
         }
-      } else if ((e.key === "g" || e.key === "G") && isLiveItem(item) && onOpenEpg) {
+      } else if (e.key === "t" || e.key === "T") {
         e.preventDefault();
-        if (document.fullscreenElement && document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
-        }
-        onOpenEpg();
+        setIsTheatre((prev) => !prev);
       } else if (e.key === "ArrowLeft") {
         if (video && !isLiveItem(item)) video.currentTime = Math.max(0, video.currentTime - 10);
       } else if (e.key === "ArrowRight") {
@@ -287,7 +284,7 @@ export default function PlaybackArea({ item, onProgress, onEnded, onOpenEpg, get
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [embed, item, onOpenEpg]);
+  }, [embed, item]);
 
   // Fullscreen handler
   const handleFullscreen = useCallback(() => {
@@ -344,25 +341,6 @@ export default function PlaybackArea({ item, onProgress, onEnded, onOpenEpg, get
     if (!video) return;
     video.muted = !video.muted;
     setIsMuted(video.muted);
-  };
-
-  // Open EPG Guide (exiting fullscreen if active so modal is visible)
-  const handleOpenEpgClick = () => {
-    if (!onOpenEpg) return;
-    const exit =
-      document.exitFullscreen ||
-      document.webkitExitFullscreen ||
-      document.mozCancelFullScreen;
-    if (
-      (document.fullscreenElement ||
-        document.webkitFullscreenElement ||
-        document.mozFullScreenElement) &&
-      exit
-    ) {
-      exit.call(document).catch(() => {});
-    }
-    if (embedFullscreen) setEmbedFullscreen(false);
-    onOpenEpg();
   };
 
   // Handle video ended (loop FAST short programs until scheduled slot ends)
@@ -462,67 +440,101 @@ export default function PlaybackArea({ item, onProgress, onEnded, onOpenEpg, get
           className="web-video-element"
         />
 
-        {/* Custom Web OTT Player Controls Overlay */}
-        <div className="web-player-overlay">
+        {/* YouTube-style Traditional Player Controls Overlay */}
+        <div className={`web-player-overlay ${showQualityMenu ? "menu-open" : ""}`}>
           <div className="web-player-controls-bar">
-            {/* Play/Pause Button */}
-            <button onClick={togglePlay} className="web-player-btn play-btn" aria-label={isPlaying ? "Pausar" : "Reproducir"}>
-              {isPlaying ? "❚❚" : "►"}
-            </button>
+            {/* Left Group: Play/Pause, Mute, Live Badge & Title */}
+            <div className="web-player-left-actions">
+              {/* Play/Pause Icon Button */}
+              <button
+                type="button"
+                onClick={togglePlay}
+                className="web-player-btn icon-btn play-btn"
+                title={isPlaying ? "Pausar (k)" : "Reproducir (k)"}
+                aria-label={isPlaying ? "Pausar" : "Reproducir"}
+              >
+                {isPlaying ? (
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                    <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                )}
+              </button>
 
-            {/* Mute Button */}
-            <button onClick={toggleMute} className="web-player-btn volume-btn" aria-label={isMuted ? "Activar sonido" : "Silenciar"}>
-              {isMuted ? "🔇" : "🔊"}
-            </button>
+              {/* Volume / Mute Icon Button */}
+              <button
+                type="button"
+                onClick={toggleMute}
+                className="web-player-btn icon-btn volume-btn"
+                title={isMuted ? "Activar sonido (m)" : "Silenciar (m)"}
+                aria-label={isMuted ? "Activar sonido" : "Silenciar"}
+              >
+                {isMuted ? (
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+                  </svg>
+                )}
+              </button>
 
-            {/* Title / Status */}
-            <div className="web-player-title-wrap">
-              {isLiveItem(item) && (
-                <span className="web-player-live-tag">
-                  <span className="live-dot" /> EN VIVO
+              {/* Title / Live Indicator */}
+              <div className="web-player-title-wrap">
+                {isLiveItem(item) && (
+                  <span className="web-player-live-tag">
+                    <span className="live-dot" /> EN VIVO
+                  </span>
+                )}
+                <span className="web-player-title-display">
+                  {item.channelNumber ? `#${item.channelNumber} ` : ""}
+                  {item.title}
+                  {item.currentProgramTitle ? ` — ${item.currentProgramTitle}` : ""}
+                  {item.selectedEpisode ? ` - ${item.selectedEpisode.title}` : ""}
                 </span>
-              )}
-              <span className="web-player-title-display">
-                {item.channelNumber ? `#${item.channelNumber} ` : ""}
-                {item.title}
-                {item.currentProgramTitle ? ` — ${item.currentProgramTitle}` : ""}
-                {item.selectedEpisode ? ` - ${item.selectedEpisode.title}` : ""}
-              </span>
+              </div>
             </div>
 
+            {/* Right Group: Settings (Quality), Miniplayer (PiP), Theatre, Fullscreen */}
             <div className="web-player-right-actions">
-              {/* EPG Guide Button for Live TV */}
-              {isLiveItem(item) && onOpenEpg && (
-                <button
-                  type="button"
-                  onClick={handleOpenEpgClick}
-                  className="web-player-btn epg-btn"
-                  title="Guía EPG de programación (G)"
-                  aria-label="Abrir guía EPG de programación"
-                >
-                  📺 EPG
-                </button>
-              )}
-
-              {/* Quality Switcher (HLS) */}
+              {/* Quality Switcher Gear (HLS) */}
               {qualityLevels.length > 0 && (
                 <div className="web-quality-dropdown">
                   <button
-                    className="web-player-btn quality-btn"
+                    type="button"
+                    className={`web-player-btn icon-btn quality-btn ${showQualityMenu ? "active" : ""}`}
                     onClick={() => setShowQualityMenu(!showQualityMenu)}
-                    title="Calidad de video"
+                    title={`Calidad: ${qualityLevels.find((q) => q.id === currentLevel)?.label || "Auto"}`}
+                    aria-label="Configuración de calidad"
+                    aria-expanded={showQualityMenu}
                   >
-                    ⚙️ {qualityLevels.find((q) => q.id === currentLevel)?.label || "Auto"}
+                    <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+                      <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
+                    </svg>
+                    {(qualityLevels.find((q) => q.id === currentLevel)?.height || 0) >= 720 && (
+                      <span className="web-player-hd-badge">HD</span>
+                    )}
                   </button>
                   {showQualityMenu && (
-                    <div className="web-quality-menu">
+                    <div className="web-quality-menu" role="menu" aria-label="Calidad de video">
+                      <div className="web-quality-menu-header">Calidad</div>
                       {qualityLevels.map((lvl) => (
                         <button
+                          type="button"
                           key={lvl.id}
+                          role="menuitemradio"
+                          aria-checked={currentLevel === lvl.id}
                           className={`web-quality-option ${currentLevel === lvl.id ? "active" : ""}`}
                           onClick={() => handleQualityChange(lvl.id)}
                         >
-                          {lvl.label}
+                          <span className="web-quality-check">
+                            {currentLevel === lvl.id ? "✓" : ""}
+                          </span>
+                          <span>{lvl.label}</span>
                         </button>
                       ))}
                     </div>
@@ -530,29 +542,57 @@ export default function PlaybackArea({ item, onProgress, onEnded, onOpenEpg, get
                 </div>
               )}
 
-              {/* PiP Button */}
+              {/* Picture-in-Picture (Miniplayer) Icon Button */}
               {document.pictureInPictureEnabled && (
-                <button onClick={handlePiP} className="web-player-btn pip-btn" title="Modo PiP (Ventana Flotante)">
-                  🗔 PiP
+                <button
+                  type="button"
+                  onClick={handlePiP}
+                  className="web-player-btn icon-btn pip-btn"
+                  title="Reproductor en miniatura (PiP)"
+                  aria-label="Reproductor en miniatura"
+                >
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z" />
+                  </svg>
                 </button>
               )}
 
-              {/* Theatre Mode Button */}
+              {/* Theatre Mode Icon Button */}
               <button
+                type="button"
                 onClick={() => setIsTheatre(!isTheatre)}
-                className={`web-player-btn theatre-btn ${isTheatre ? "active" : ""}`}
-                title="Modo Teatro (Ampliar pantalla)"
+                className={`web-player-btn icon-btn theatre-btn ${isTheatre ? "active" : ""}`}
+                title={isTheatre ? "Vista predeterminada (t)" : "Modo cine (t)"}
+                aria-label={isTheatre ? "Salir de modo cine" : "Modo cine"}
               >
-                🎭 {isTheatre ? "Normal" : "Teatro"}
+                {isTheatre ? (
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M19 7H5c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zm0 8H5V9h14v6z" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M19 5H5c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 12H5V7h14v10z" />
+                  </svg>
+                )}
               </button>
 
-              {/* Fullscreen Button */}
+              {/* Fullscreen Icon Button */}
               <button
+                type="button"
                 onClick={handleFullscreen}
-                className={`web-player-btn fs-btn ${isFullscreen ? "active" : ""}`}
-                title="Pantalla Completa (F)"
+                className={`web-player-btn icon-btn fs-btn ${isFullscreen ? "active" : ""}`}
+                title={isFullscreen ? "Salir de pantalla completa (f)" : "Pantalla completa (f)"}
+                aria-label={isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
               >
-                {isFullscreen ? "🗗 Salir" : "⛶ Fullscreen"}
+                {isFullscreen ? (
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                    <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                    <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
+                  </svg>
+                )}
               </button>
             </div>
           </div>

@@ -440,7 +440,6 @@ export default function LaCajitaTV() {
                 item={heroItem}
                 onProgress={handleProgress}
                 onEnded={handleEpisodeEnded}
-                onOpenEpg={() => setShowEpgModal(true)}
                 getSyncedNow={getSyncedNow}
               />
 
