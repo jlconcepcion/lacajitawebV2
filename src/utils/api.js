@@ -40,6 +40,35 @@ async function enqueueRequest(url, options = {}) {
   return fetch(url, options);
 }
 
+async function requestJsonFromUrl(url) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+
+  let response;
+  try {
+    response = await enqueueRequest(url, {
+      signal: controller.signal,
+      headers: {
+        'Accept': 'application/json',
+      },
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  if (!response.ok) {
+    throw new ApiError(`HTTP ${response.status}`, response.status);
+  }
+
+  const data = await response.json();
+
+  if (data.success === false) {
+    throw new ApiError('API returned success: false', 200);
+  }
+
+  return data;
+}
+
 export async function fetchFromApi(endpoint, params = {}) {
   try {
     const url = validateApiUrl(API_BASE, endpoint, {
@@ -47,32 +76,7 @@ export async function fetchFromApi(endpoint, params = {}) {
       church: APP_ID,
     });
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
-
-    let response;
-    try {
-      response = await enqueueRequest(url, {
-        signal: controller.signal,
-        headers: {
-          'Accept': 'application/json',
-        },
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-
-    if (!response.ok) {
-      throw new ApiError(`HTTP ${response.status}`, response.status);
-    }
-
-    const data = await response.json();
-
-    if (data.success === false) {
-      throw new ApiError('API returned success: false', 200);
-    }
-
-    return data;
+    return await requestJsonFromUrl(url);
   } catch (error) {
     if (error.name === 'AbortError') {
       throw new ApiError('Request timeout', 408);
@@ -88,6 +92,34 @@ export async function fetchFeed() {
   return fetchFromApi('/feed.php', {
     include_live: 'true',
   });
+}
+
+export async function fetchEmbedSettings() {
+  return fetchFromApi('/get_public_embed_settings.php');
+}
+
+export async function fetchTvGuide(channelCode, days = 2) {
+  try {
+    const code = String(channelCode || '').trim();
+    if (!code || !/^[a-zA-Z0-9_-]+$/.test(code)) {
+      throw new ApiError('Invalid TV Guide channel code', 400);
+    }
+
+    const apiRoot = API_BASE.replace(/\/embed\/?$/, '');
+    const url = validateApiUrl(apiRoot, `/tv-guide/${encodeURIComponent(code)}`, {
+      days,
+    });
+
+    return await requestJsonFromUrl(url);
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      throw new ApiError('Request timeout', 408);
+    }
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    throw new ApiError(error.message || 'Unknown error', 500, error);
+  }
 }
 
 export async function fetchEpisodes(seriesId) {

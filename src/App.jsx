@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { App as CapApp } from "@capacitor/app";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 
 import WebHeader from "./components/WebHeader";
 import PlaybackArea from "./components/PlaybackArea";
 import ContentGrid from "./components/ContentGrid";
+import TvGuideGrid from "./components/TvGuideGrid";
+import EpgModal from "./components/EpgModal";
 import InfoModal from "./components/InfoModal";
 import SkeletonLoader from "./components/SkeletonLoader";
 import OfflineBanner from "./components/OfflineBanner";
@@ -13,15 +15,22 @@ import SuggestionsPanel from "./components/SuggestionsPanel";
 import StillWatchingModal from "./components/StillWatchingModal";
 
 import { useFeed } from "./hooks/useFeed";
+import { useTvGuide } from "./hooks/useTvGuide";
 import { useFavorites } from "./hooks/useFavorites";
 import { useEpisodes } from "./hooks/useEpisodes";
 import { useTheme } from "./hooks/useTheme";
 import { getLiveChannels, isLiveItem, getNextItemToPlay } from "./utils/mediaUtils";
+import {
+  buildUnifiedGuideChannels,
+  channelToPlayableItem,
+  formatGuideClock,
+} from "./utils/tvGuideUtils";
 
 import "./App.css";
 
 export default function LaCajitaTV() {
   const { data, loading, error, retryFetch } = useFeed();
+  const { guideData, guideLoading, nowUnix, getSyncedNow } = useTvGuide();
   const { favIds, favItems, toggleFavorite } = useFavorites();
   const { rowEpisodes, loadAndStore } = useEpisodes();
   const { theme, toggleTheme } = useTheme();
@@ -31,6 +40,7 @@ export default function LaCajitaTV() {
   const [selected, setSelected] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [showModal, setShowModal] = useState(false);
+  const [showEpgModal, setShowEpgModal] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
@@ -72,15 +82,18 @@ export default function LaCajitaTV() {
 
   // ── Android back button fallback ────────────────────────────────────────
   const showModalRef = useRef(showModal);
+  const showEpgModalRef = useRef(showEpgModal);
   const searchQueryRef = useRef(searchQuery);
   const selectedRef = useRef(selected);
   useEffect(() => { showModalRef.current = showModal; }, [showModal]);
+  useEffect(() => { showEpgModalRef.current = showEpgModal; }, [showEpgModal]);
   useEffect(() => { searchQueryRef.current = searchQuery; }, [searchQuery]);
   useEffect(() => { selectedRef.current = selected; }, [selected]);
 
   useEffect(() => {
     let handle = null;
     CapApp.addListener("backButton", () => {
+      if (showEpgModalRef.current) { setShowEpgModal(false); return; }
       if (showModalRef.current) { setShowModal(false); return; }
       if (searchQueryRef.current) { setSearchQuery(""); return; }
       CapApp.minimizeApp();
@@ -90,13 +103,52 @@ export default function LaCajitaTV() {
     return () => { handle?.remove(); };
   }, []);
 
+  // ── Unified Live TV + TV Guide channels ────────────────────────────────
+  const unifiedGuideChannels = useMemo(() => {
+    return buildUnifiedGuideChannels(guideData, getLiveChannels(data), nowUnix);
+  }, [guideData, data, nowUnix]);
+
+  const unifiedGuideRef = useRef(unifiedGuideChannels);
+  useEffect(() => { unifiedGuideRef.current = unifiedGuideChannels; }, [unifiedGuideChannels]);
+
   // ── Sync initial hero selection ────────────────────────────────────────
   useEffect(() => {
-    if (!data) return;
+    if (!data || selectedRef.current) return;
+    if (unifiedGuideChannels.length > 0) {
+      const firstGuideItem = channelToPlayableItem(
+        unifiedGuideChannels[0],
+        null,
+        getSyncedNow()
+      );
+      if (firstGuideItem) {
+        setSelected(firstGuideItem);
+        return;
+      }
+    }
     const categories = data.categories || [];
     const liveChannels = getLiveChannels(data);
     setSelected(liveChannels[0] || data.heroContent || data.liveFeed || categories[0]?.content?.[0] || null);
-  }, [data]);
+  }, [data, unifiedGuideChannels, getSyncedNow]);
+
+  // ── Auto-rollover FAST linear channel when its scheduled slot finishes ──
+  useEffect(() => {
+    if (
+      !selected?.is_fast_linear ||
+      !selected?.guideChannelId ||
+      !selected?.liveProgramEndUnix
+    ) {
+      return;
+    }
+    if (nowUnix >= selected.liveProgramEndUnix) {
+      const ch = unifiedGuideChannels.find(
+        (c) => String(c.id) === String(selected.guideChannelId)
+      );
+      if (ch) {
+        const nextSlotItem = channelToPlayableItem(ch, null, nowUnix);
+        if (nextSlotItem) setSelected(nextSlotItem);
+      }
+    }
+  }, [nowUnix, selected, unifiedGuideChannels]);
 
   // ── Reset progress on selection change ────────────────────────────────
   useEffect(() => { setVideoProgress(0); }, [selected]);
@@ -213,7 +265,21 @@ export default function LaCajitaTV() {
   // ── Auto-play / ended event handler ──────────────────────
   const handleEpisodeEnded = useCallback(() => {
     const snap = selectedRef.current;
-    if (!snap || isLiveItem(snap)) return;
+    if (!snap) return;
+
+    // If a FAST scheduled linear program ended, roll into the channel's active scheduled slot
+    if (snap.is_fast_linear && snap.guideChannelId) {
+      const ch = (unifiedGuideRef.current || []).find(
+        (c) => String(c.id) === String(snap.guideChannelId)
+      );
+      if (ch) {
+        const nextSlotItem = channelToPlayableItem(ch, null, getSyncedNow());
+        if (nextSlotItem) setSelected(nextSlotItem);
+      }
+      return;
+    }
+
+    if (isLiveItem(snap)) return;
 
     // Stop any countdown
     if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null; }
@@ -231,7 +297,7 @@ export default function LaCajitaTV() {
     }
 
     advanceNextVideo(nextMedia);
-  }, [advanceNextVideo]);
+  }, [advanceNextVideo, getSyncedNow]);
 
   // ── Handlers for Still Watching Modal ("¿Sigues viendo?") ─────────────
   const handleContinueStillWatching = useCallback(() => {
@@ -255,14 +321,27 @@ export default function LaCajitaTV() {
     setActiveTab(tab);
     setSearchQuery("");
 
-    // When user clicks Live TV, automatically select the first live channel for immediate playback
+    // When user clicks Live TV, ensure a live channel is playing (preferring unified TV Guide)
     if (tab === "Live TV") {
-      const liveChannels = getLiveChannels(data);
-      if (liveChannels.length > 0) {
-        setSelected(liveChannels[0]);
+      if (!selectedRef.current || !isLiveItem(selectedRef.current)) {
+        if (unifiedGuideChannels.length > 0) {
+          const firstGuide = channelToPlayableItem(
+            unifiedGuideChannels[0],
+            null,
+            getSyncedNow()
+          );
+          if (firstGuide) {
+            setSelected(firstGuide);
+            return;
+          }
+        }
+        const liveChannels = getLiveChannels(data);
+        if (liveChannels.length > 0) {
+          setSelected(liveChannels[0]);
+        }
       }
     }
-  }, [data]);
+  }, [data, unifiedGuideChannels, getSyncedNow]);
 
   // ── Handle category selection ─────────────────────────────────────────
   const handleCategorySelect = useCallback((categoryName) => {
@@ -280,8 +359,41 @@ export default function LaCajitaTV() {
   // ── Derived categories ────────────────────────────────────────────────
   const categoryNames = (data?.categories || []).map((c) => c.name);
 
+  // ── Searchable catalog combining unified TV Guide channels + VOD/Series ──
+  const searchableItems = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    for (const ch of unifiedGuideChannels) {
+      const playable = channelToPlayableItem(ch, null, nowUnix);
+      if (playable && !seen.has(String(playable.id))) {
+        seen.add(String(playable.id));
+        list.push(playable);
+      }
+    }
+    const rest = [
+      ...(data?.liveFeed ? [data.liveFeed] : []),
+      ...(data?.categories?.flatMap((c) => c.content || []) || []),
+    ];
+    for (const item of rest) {
+      if (item && item.id !== undefined && !seen.has(String(item.id))) {
+        seen.add(String(item.id));
+        list.push(item);
+      }
+    }
+    return list;
+  }, [unifiedGuideChannels, data, nowUnix]);
+
   // ── Hero content resolution ───────────────────────────────────────────
-  const heroItem = selected || getLiveChannels(data)[0] || data?.heroContent || data?.liveFeed;
+  const firstUnifiedPlayable =
+    unifiedGuideChannels.length > 0
+      ? channelToPlayableItem(unifiedGuideChannels[0], null, nowUnix)
+      : null;
+  const heroItem =
+    selected ||
+    firstUnifiedPlayable ||
+    getLiveChannels(data)[0] ||
+    data?.heroContent ||
+    data?.liveFeed;
   const isLiveHero = isLiveItem(heroItem);
 
   // ── Loading state ─────────────────────────────────────────────────────
@@ -328,6 +440,8 @@ export default function LaCajitaTV() {
                 item={heroItem}
                 onProgress={handleProgress}
                 onEnded={handleEpisodeEnded}
+                onOpenEpg={() => setShowEpgModal(true)}
+                getSyncedNow={getSyncedNow}
               />
 
               {/* ── Next Episode Toast (15-sec countdown) ── */}
@@ -363,8 +477,14 @@ export default function LaCajitaTV() {
                 <div className="web-hero-text">
                   <div className="web-hero-badges-row">
                     {isLiveHero && <span className="hero-badge live">● EN VIVO</span>}
+                    {heroItem.channelNumber && (
+                      <span className="hero-badge cat">Canal #{heroItem.channelNumber}</span>
+                    )}
                     {heroItem.category && <span className="hero-badge cat">{heroItem.category}</span>}
-                    {heroItem.duration && (
+                    {heroItem.programRating && (
+                      <span className="hero-badge duration">{heroItem.programRating}</span>
+                    )}
+                    {heroItem.duration > 0 && (
                       <span className="hero-badge duration">
                         {Math.floor(heroItem.duration / 60)} min
                       </span>
@@ -376,6 +496,27 @@ export default function LaCajitaTV() {
                     )}
                   </div>
                   <h1 className="web-hero-title">{heroItem.title}</h1>
+                  {heroItem.currentProgramTitle && (
+                    <p
+                      className="web-hero-subtitle"
+                      style={{
+                        color: "#fde047",
+                        margin: "2px 0 0",
+                        fontSize: "15px",
+                        fontWeight: "600",
+                      }}
+                    >
+                      ▶ En emisión: {heroItem.currentProgramTitle}
+                      {heroItem.programStartUnix && heroItem.programEndUnix
+                        ? ` (${formatGuideClock(
+                            heroItem.programStartUnix
+                          )} – ${formatGuideClock(heroItem.programEndUnix)})`
+                        : ""}
+                      {heroItem.nextProgramTitle
+                        ? `  •  Sigue: ${heroItem.nextProgramTitle}`
+                        : ""}
+                    </p>
+                  )}
                   {heroItem.selectedEpisode && (
                     <p className="web-hero-subtitle" style={{ color: "#fde047", margin: "2px 0 0", fontSize: "15px", fontWeight: "600" }}>
                       ▶ Reproduciendo: {heroItem.selectedEpisode.title}
@@ -398,7 +539,7 @@ export default function LaCajitaTV() {
 
                 <button
                   className="web-action-btn info"
-                  onClick={() => setShowModal(true)}
+                  onClick={() => (isLiveHero ? setShowEpgModal(true) : setShowModal(true))}
                   aria-label={
                     heroItem.is_series
                       ? "Ver lista de episodios"
@@ -424,10 +565,13 @@ export default function LaCajitaTV() {
             /* Search View */
             <ContentGrid
               title={`Resultados de búsqueda: "${searchQuery}"`}
-              items={[
-                ...(data?.liveFeed ? [data.liveFeed] : []),
-                ...(data?.categories?.flatMap((c) => c.content || []) || []),
-              ].filter((i) => i.title?.toLowerCase().includes(searchQuery.toLowerCase()))}
+              items={searchableItems.filter((i) => {
+                const q = searchQuery.toLowerCase();
+                return (
+                  i.title?.toLowerCase().includes(q) ||
+                  i.currentProgramTitle?.toLowerCase().includes(q)
+                );
+              })}
               rowEpisodes={rowEpisodes}
               selectedId={selected?.id}
               selectedEpisodeId={selected?.selectedEpisode?.id}
@@ -438,18 +582,17 @@ export default function LaCajitaTV() {
               emptyMessage={`No se encontraron títulos que coincidan con "${searchQuery}".`}
             />
           ) : activeTab === "Live TV" ? (
-            /* Live TV View */
-            <ContentGrid
-              title="🔴 Transmisión En Vivo (Live TV)"
-              items={getLiveChannels(data)}
-              rowEpisodes={rowEpisodes}
-              selectedId={selected?.id}
-              selectedEpisodeId={selected?.selectedEpisode?.id}
+            /* Live TV Interactive TV Guide EPG Grid View */
+            <TvGuideGrid
+              title="Transmisión En Vivo — Guía de Canales"
+              channels={unifiedGuideChannels}
+              nowUnix={nowUnix}
+              selectedChannelId={selected?.guideChannelId}
+              selectedItemId={selected?.id}
               favIds={favIds}
-              onSelect={handleSelect}
+              onSelectItem={handleSelect}
               onToggleFavorite={handleToggleFav}
-              onLoadEpisodes={loadAndStore}
-              emptyMessage="No hay transmisiones en vivo disponibles en este momento."
+              loading={guideLoading}
             />
           ) : activeTab === "Series" ? (
             /* Series View (Filter by selectedCategory if specified) */
@@ -539,6 +682,20 @@ export default function LaCajitaTV() {
       <footer className="web-portal-footer">
         <p>© {new Date().getFullYear()} LaCajitaTV — Portal Web OTT/IPTV. Todos los derechos reservados.</p>
       </footer>
+
+      {/* ── Live TV EPG Guide Modal (from Hero & Player EPG button) ── */}
+      {showEpgModal && (
+        <EpgModal
+          currentItem={heroItem}
+          channels={unifiedGuideChannels}
+          nowUnix={nowUnix}
+          favIds={favIds}
+          onSelectItem={handleSelect}
+          onToggleFavorite={handleToggleFav}
+          onClose={() => setShowEpgModal(false)}
+          loading={guideLoading}
+        />
+      )}
 
       {/* ── Detail Info Modal ── */}
       {showModal && heroItem && (

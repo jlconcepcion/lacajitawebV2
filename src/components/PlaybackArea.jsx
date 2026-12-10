@@ -7,7 +7,7 @@ import { isLiveItem } from "../utils/mediaUtils.js";
 import { fetchAndParseVast } from "../utils/vastParser.js";
 import AdPlayer from "./AdPlayer.jsx";
 
-export default function PlaybackArea({ item, onProgress, onEnded }) {
+export default function PlaybackArea({ item, onProgress, onEnded, onOpenEpg, getSyncedNow }) {
   const videoRef   = useRef(null);
   const wrapperRef = useRef(null);
   const hlsRef     = useRef(null);
@@ -96,8 +96,35 @@ export default function PlaybackArea({ item, onProgress, onEnded }) {
     setQualityLevels([]);
     setCurrentLevel(-1);
 
-    const isHls = src.includes(".m3u8") || src.includes("manifest") || item.type === "live_feed" || (item.category && String(item.category).toLowerCase().includes("live"));
+    const isDirectFile = /\.(mp4|webm|ogg)(\?|$)/i.test(src);
+    const isHls =
+      !isDirectFile &&
+      (src.includes(".m3u8") ||
+        src.includes("manifest") ||
+        (!item.is_fast_linear &&
+          (item.type === "live_feed" ||
+            (item.category && String(item.category).toLowerCase().includes("live")))));
     let hls = null;
+
+    const applyFastLiveSeek = () => {
+      if (!item?.is_fast_linear || !item?.liveSeekStartUnix) return;
+      const nowSec = getSyncedNow ? getSyncedNow() : Math.floor(Date.now() / 1000);
+      let target = Math.max(0, nowSec - item.liveSeekStartUnix);
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        if (item.repeatIfShorter) {
+          target = target % video.duration;
+        }
+        target = Math.min(target, Math.max(0, video.duration - 0.5));
+      }
+      try {
+        video.currentTime = target;
+      } catch {
+        // Ignore seek errors before media is seekable
+      }
+    };
+
+    const onLoadedMeta = () => applyFastLiveSeek();
+    video.addEventListener("loadedmetadata", onLoadedMeta, { once: true });
 
     if (Hls.isSupported() && isHls) {
       hls = new Hls({
@@ -151,6 +178,7 @@ export default function PlaybackArea({ item, onProgress, onEnded }) {
       });
 
       return () => {
+        video.removeEventListener("loadedmetadata", onLoadedMeta);
         if (hls) {
           hls.destroy();
           hlsRef.current = null;
@@ -158,9 +186,13 @@ export default function PlaybackArea({ item, onProgress, onEnded }) {
       };
     } else {
       video.src = src;
+      if (video.readyState >= 1) applyFastLiveSeek();
       video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+      return () => {
+        video.removeEventListener("loadedmetadata", onLoadedMeta);
+      };
     }
-  }, [src, item, adCompleted]);
+  }, [src, item, adCompleted, getSyncedNow]);
 
   // Track time update & play state
   useEffect(() => {
@@ -240,16 +272,22 @@ export default function PlaybackArea({ item, onProgress, onEnded }) {
           video.muted = !video.muted;
           setIsMuted(video.muted);
         }
+      } else if ((e.key === "g" || e.key === "G") && isLiveItem(item) && onOpenEpg) {
+        e.preventDefault();
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+        onOpenEpg();
       } else if (e.key === "ArrowLeft") {
-        if (video) video.currentTime = Math.max(0, video.currentTime - 10);
+        if (video && !isLiveItem(item)) video.currentTime = Math.max(0, video.currentTime - 10);
       } else if (e.key === "ArrowRight") {
-        if (video && video.duration) video.currentTime = Math.min(video.duration, video.currentTime + 10);
+        if (video && video.duration && !isLiveItem(item)) video.currentTime = Math.min(video.duration, video.currentTime + 10);
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [embed]);
+  }, [embed, item, onOpenEpg]);
 
   // Fullscreen handler
   const handleFullscreen = useCallback(() => {
@@ -306,6 +344,39 @@ export default function PlaybackArea({ item, onProgress, onEnded }) {
     if (!video) return;
     video.muted = !video.muted;
     setIsMuted(video.muted);
+  };
+
+  // Open EPG Guide (exiting fullscreen if active so modal is visible)
+  const handleOpenEpgClick = () => {
+    if (!onOpenEpg) return;
+    const exit =
+      document.exitFullscreen ||
+      document.webkitExitFullscreen ||
+      document.mozCancelFullScreen;
+    if (
+      (document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement) &&
+      exit
+    ) {
+      exit.call(document).catch(() => {});
+    }
+    if (embedFullscreen) setEmbedFullscreen(false);
+    onOpenEpg();
+  };
+
+  // Handle video ended (loop FAST short programs until scheduled slot ends)
+  const handleVideoEnded = () => {
+    const video = videoRef.current;
+    if (item?.is_fast_linear && item?.repeatIfShorter && video) {
+      const nowSec = getSyncedNow ? getSyncedNow() : Math.floor(Date.now() / 1000);
+      if (!item.liveProgramEndUnix || nowSec < item.liveProgramEndUnix - 2) {
+        video.currentTime = 0;
+        video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+        return;
+      }
+    }
+    if (onEnded) onEnded();
   };
 
   // Pre-roll Ad Render
@@ -385,7 +456,7 @@ export default function PlaybackArea({ item, onProgress, onEnded }) {
           ref={videoRef}
           playsInline
           autoPlay
-          onEnded={onEnded}
+          onEnded={handleVideoEnded}
           poster={item.thumbnail}
           onClick={togglePlay}
           className="web-video-element"
@@ -412,11 +483,27 @@ export default function PlaybackArea({ item, onProgress, onEnded }) {
                 </span>
               )}
               <span className="web-player-title-display">
-                {item.title} {item.selectedEpisode ? `- ${item.selectedEpisode.title}` : ""}
+                {item.channelNumber ? `#${item.channelNumber} ` : ""}
+                {item.title}
+                {item.currentProgramTitle ? ` — ${item.currentProgramTitle}` : ""}
+                {item.selectedEpisode ? ` - ${item.selectedEpisode.title}` : ""}
               </span>
             </div>
 
             <div className="web-player-right-actions">
+              {/* EPG Guide Button for Live TV */}
+              {isLiveItem(item) && onOpenEpg && (
+                <button
+                  type="button"
+                  onClick={handleOpenEpgClick}
+                  className="web-player-btn epg-btn"
+                  title="Guía EPG de programación (G)"
+                  aria-label="Abrir guía EPG de programación"
+                >
+                  📺 EPG
+                </button>
+              )}
+
               {/* Quality Switcher (HLS) */}
               {qualityLevels.length > 0 && (
                 <div className="web-quality-dropdown">
