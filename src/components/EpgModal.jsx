@@ -9,6 +9,7 @@ export default function EpgModal({
   favIds,
   onSelectItem,
   onToggleFavorite,
+  onShareItem,
   onClose,
   loading = false,
 }) {
@@ -100,6 +101,7 @@ export default function EpgModal({
             favIds={favIds}
             onSelectItem={handleTuneAndClose}
             onToggleFavorite={onToggleFavorite}
+            onShareItem={onShareItem}
             compact
             loading={loading}
           />

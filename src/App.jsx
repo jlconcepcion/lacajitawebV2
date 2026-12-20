@@ -8,6 +8,7 @@ import ContentGrid from "./components/ContentGrid";
 import TvGuideGrid from "./components/TvGuideGrid";
 import EpgModal from "./components/EpgModal";
 import InfoModal from "./components/InfoModal";
+import ShareModal from "./components/ShareModal";
 import SkeletonLoader from "./components/SkeletonLoader";
 import OfflineBanner from "./components/OfflineBanner";
 import NextEpisodeToast from "./components/NextEpisodeToast";
@@ -25,6 +26,7 @@ import {
   channelToPlayableItem,
   formatGuideClock,
 } from "./utils/tvGuideUtils";
+import { parseShareParams, syncUrlWithItem } from "./utils/shareUtils";
 
 import "./App.css";
 
@@ -41,6 +43,12 @@ export default function LaCajitaTV() {
   const [searchQuery, setSearchQuery] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [showEpgModal, setShowEpgModal] = useState(false);
+  const [shareTarget, setShareTarget] = useState(null);
+  const initialShareRef = useRef(parseShareParams());
+  const [resolvingDeepLink, setResolvingDeepLink] = useState(
+    () => initialShareRef.current.hasDeepLink
+  );
+  const deepLinkAttemptedRef = useRef(false);
   const [videoProgress, setVideoProgress] = useState(0);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
@@ -83,16 +91,19 @@ export default function LaCajitaTV() {
   // ── Android back button fallback ────────────────────────────────────────
   const showModalRef = useRef(showModal);
   const showEpgModalRef = useRef(showEpgModal);
+  const shareTargetRef = useRef(shareTarget);
   const searchQueryRef = useRef(searchQuery);
   const selectedRef = useRef(selected);
   useEffect(() => { showModalRef.current = showModal; }, [showModal]);
   useEffect(() => { showEpgModalRef.current = showEpgModal; }, [showEpgModal]);
+  useEffect(() => { shareTargetRef.current = shareTarget; }, [shareTarget]);
   useEffect(() => { searchQueryRef.current = searchQuery; }, [searchQuery]);
   useEffect(() => { selectedRef.current = selected; }, [selected]);
 
   useEffect(() => {
     let handle = null;
     CapApp.addListener("backButton", () => {
+      if (shareTargetRef.current) { setShareTarget(null); return; }
       if (showEpgModalRef.current) { setShowEpgModal(false); return; }
       if (showModalRef.current) { setShowModal(false); return; }
       if (searchQueryRef.current) { setSearchQuery(""); return; }
@@ -111,9 +122,133 @@ export default function LaCajitaTV() {
   const unifiedGuideRef = useRef(unifiedGuideChannels);
   useEffect(() => { unifiedGuideRef.current = unifiedGuideChannels; }, [unifiedGuideChannels]);
 
+  // ── Resolve incoming shared deep-link URL (?series=, ?ep=, ?ch=, ?content=) ──
+  useEffect(() => {
+    if (!resolvingDeepLink || deepLinkAttemptedRef.current) return;
+    if (!data) return;
+
+    const { seriesId, episodeId, channelId, contentId } = initialShareRef.current;
+    const allCategoryItems = (data.categories || []).flatMap((c) => c.content || []);
+    const allFeedItems = [
+      ...(data.liveFeed ? [data.liveFeed] : []),
+      ...allCategoryItems,
+    ];
+
+    if (seriesId) {
+      deepLinkAttemptedRef.current = true;
+      const matchedSeries = allFeedItems.find(
+        (i) => i && String(i.id) === String(seriesId)
+      );
+      if (matchedSeries) {
+        (async () => {
+          try {
+            const eps = await loadAndStore(matchedSeries.id);
+            const chosenEp = episodeId
+              ? eps.find((e) => String(e.id) === String(episodeId)) || eps[0] || null
+              : eps[0] || null;
+            setActiveTab("Series");
+            setSelected(
+              chosenEp ? { ...matchedSeries, selectedEpisode: chosenEp } : matchedSeries
+            );
+          } finally {
+            setResolvingDeepLink(false);
+          }
+        })();
+        return;
+      }
+      setResolvingDeepLink(false);
+      return;
+    }
+
+    if (channelId) {
+      const matchedGuideCh = unifiedGuideChannels.find(
+        (c) =>
+          String(c.id) === String(channelId) ||
+          (contentId && c.feedItemId && String(c.feedItemId) === String(contentId))
+      );
+      if (matchedGuideCh) {
+        deepLinkAttemptedRef.current = true;
+        const playable = channelToPlayableItem(matchedGuideCh, null, getSyncedNow());
+        setActiveTab("Live TV");
+        if (playable) setSelected(playable);
+        setResolvingDeepLink(false);
+        return;
+      }
+      if (guideLoading) return;
+
+      deepLinkAttemptedRef.current = true;
+      if (contentId) {
+        const fallbackLive = allFeedItems.find(
+          (i) => i && String(i.id) === String(contentId)
+        );
+        if (fallbackLive) {
+          if (isLiveItem(fallbackLive)) setActiveTab("Live TV");
+          setSelected(fallbackLive);
+        }
+      }
+      setResolvingDeepLink(false);
+      return;
+    }
+
+    if (contentId) {
+      const matchedGuideCh = unifiedGuideChannels.find(
+        (c) =>
+          (c.feedItemId && String(c.feedItemId) === String(contentId)) ||
+          `guide-ch-${c.id}` === String(contentId)
+      );
+      if (matchedGuideCh) {
+        deepLinkAttemptedRef.current = true;
+        const playable = channelToPlayableItem(matchedGuideCh, null, getSyncedNow());
+        setActiveTab("Live TV");
+        if (playable) setSelected(playable);
+        setResolvingDeepLink(false);
+        return;
+      }
+
+      const matchedFeed = allFeedItems.find(
+        (i) => i && String(i.id) === String(contentId)
+      );
+      if (matchedFeed) {
+        deepLinkAttemptedRef.current = true;
+        if (matchedFeed.is_series) {
+          (async () => {
+            try {
+              const eps = await loadAndStore(matchedFeed.id);
+              const chosenEp = episodeId
+                ? eps.find((e) => String(e.id) === String(episodeId)) || eps[0] || null
+                : eps[0] || null;
+              setActiveTab("Series");
+              setSelected(
+                chosenEp ? { ...matchedFeed, selectedEpisode: chosenEp } : matchedFeed
+              );
+            } finally {
+              setResolvingDeepLink(false);
+            }
+          })();
+          return;
+        }
+        if (isLiveItem(matchedFeed)) setActiveTab("Live TV");
+        setSelected(matchedFeed);
+        setResolvingDeepLink(false);
+        return;
+      }
+
+      if (guideLoading) return;
+      deepLinkAttemptedRef.current = true;
+      setResolvingDeepLink(false);
+    }
+  }, [
+    resolvingDeepLink,
+    data,
+    unifiedGuideChannels,
+    guideLoading,
+    loadAndStore,
+    getSyncedNow,
+  ]);
+
   // ── Sync initial hero selection ────────────────────────────────────────
   useEffect(() => {
-    if (!data || selectedRef.current) return;
+    if (!data || resolvingDeepLink || selectedRef.current) return;
     if (unifiedGuideChannels.length > 0) {
       const firstGuideItem = channelToPlayableItem(
         unifiedGuideChannels[0],
@@ -168,15 +303,18 @@ export default function LaCajitaTV() {
     consecutiveAutoplayRef.current = 0;
     if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null; }
 
+    let nextSelected;
     if (item.is_series && !ep) {
       const eps = await loadAndStore(item.id);
       const firstEp = eps[0] || null;
-      setSelected(firstEp ? { ...item, selectedEpisode: firstEp } : item);
+      nextSelected = firstEp ? { ...item, selectedEpisode: firstEp } : item;
     } else if (ep) {
-      setSelected({ ...item, selectedEpisode: ep });
+      nextSelected = { ...item, selectedEpisode: ep };
     } else {
-      setSelected(item);
+      nextSelected = item;
     }
+    setSelected(nextSelected);
+    syncUrlWithItem(nextSelected);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [loadAndStore]);
 
@@ -356,6 +494,13 @@ export default function LaCajitaTV() {
     toggleFavorite(item);
   }, [toggleFavorite]);
 
+  // ── Handle opening Share Modal ────────────────────────────────────────
+  const handleOpenShare = useCallback(async (item, ep = null) => {
+    if (!item) return;
+    try { await Haptics.impact({ style: ImpactStyle.Light }); } catch {}
+    setShareTarget({ item, episode: ep || item.selectedEpisode || null });
+  }, []);
+
   // ── Derived categories ────────────────────────────────────────────────
   const categoryNames = (data?.categories || []).map((c) => c.name);
 
@@ -397,7 +542,7 @@ export default function LaCajitaTV() {
   const isLiveHero = isLiveItem(heroItem);
 
   // ── Loading state ─────────────────────────────────────────────────────
-  if (loading) return <SkeletonLoader />;
+  if (loading || (resolvingDeepLink && !error)) return <SkeletonLoader />;
 
   // ── Error state ───────────────────────────────────────────────────────
   if (error) {
@@ -529,6 +674,7 @@ export default function LaCajitaTV() {
 
               <div className="web-hero-actions">
                 <button
+                  type="button"
                   className={`web-action-btn fav ${favIds.has(heroItem.id) ? "active" : ""}`}
                   onClick={() => handleToggleFav(heroItem)}
                   aria-label={favIds.has(heroItem.id) ? "Quitar de favoritos" : "Agregar a favoritos"}
@@ -537,6 +683,19 @@ export default function LaCajitaTV() {
                 </button>
 
                 <button
+                  type="button"
+                  className="web-action-btn share"
+                  onClick={() => handleOpenShare(heroItem)}
+                  aria-label="Compartir este contenido"
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                    <path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z" />
+                  </svg>
+                  <span>Compartir</span>
+                </button>
+
+                <button
+                  type="button"
                   className="web-action-btn info"
                   onClick={() => (isLiveHero ? setShowEpgModal(true) : setShowModal(true))}
                   aria-label={
@@ -577,6 +736,7 @@ export default function LaCajitaTV() {
               favIds={favIds}
               onSelect={handleSelect}
               onToggleFavorite={handleToggleFav}
+              onShare={handleOpenShare}
               onLoadEpisodes={loadAndStore}
               emptyMessage={`No se encontraron títulos que coincidan con "${searchQuery}".`}
             />
@@ -591,6 +751,7 @@ export default function LaCajitaTV() {
               favIds={favIds}
               onSelectItem={handleSelect}
               onToggleFavorite={handleToggleFav}
+              onShareItem={handleOpenShare}
               loading={guideLoading}
             />
           ) : activeTab === "Series" ? (
@@ -646,6 +807,7 @@ export default function LaCajitaTV() {
               favIds={favIds}
               onSelect={handleSelect}
               onToggleFavorite={handleToggleFav}
+              onShare={handleOpenShare}
               onLoadEpisodes={loadAndStore}
               emptyMessage="Aún no tienes favoritos guardados. Toca el corazón en cualquier serie o canal para conservarlo aquí."
             />
@@ -691,6 +853,7 @@ export default function LaCajitaTV() {
           favIds={favIds}
           onSelectItem={handleSelect}
           onToggleFavorite={handleToggleFav}
+          onShareItem={handleOpenShare}
           onClose={() => setShowEpgModal(false)}
           loading={guideLoading}
         />
@@ -702,7 +865,17 @@ export default function LaCajitaTV() {
           item={heroItem}
           episodes={heroItem?.id ? (rowEpisodes[heroItem.id] || []) : []}
           onPlayEpisode={handleSelect}
+          onShare={handleOpenShare}
           onClose={() => setShowModal(false)}
+        />
+      )}
+
+      {/* ── Social Share & Direct Link Modal ── */}
+      {shareTarget && (
+        <ShareModal
+          item={shareTarget.item}
+          episode={shareTarget.episode}
+          onClose={() => setShareTarget(null)}
         />
       )}
 

@@ -10,6 +10,7 @@ export default function ContentGrid({
   favIds = new Set(),
   onSelect,
   onToggleFavorite,
+  onShare,
   onLoadEpisodes,
   emptyMessage,
   // viewMode can be forced externally; defaults to "grid"
@@ -61,6 +62,7 @@ export default function ContentGrid({
               isFavorite={favIds.has(item.id)}
               onSelect={onSelect}
               onToggleFavorite={onToggleFavorite}
+              onShare={onShare}
               onLoadEpisodes={onLoadEpisodes}
             />
           ))}
