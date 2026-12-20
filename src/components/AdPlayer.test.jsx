@@ -89,3 +89,28 @@ describe("AdPlayer Component", () => {
     expect(screen.getByLabelText(/Activar sonido del anuncio/i)).toBeDefined();
   });
 });
+
+describe("AdPlayer autoplay fallback", () => {
+  const adData = {
+    duration: 30,
+    skipOffset: null,
+    mediaUrl: "https://example.com/ad-video.mp4",
+    impressions: [],
+    trackingEvents: {},
+  };
+
+  it("retries muted when unmuted autoplay is blocked", async () => {
+    const playSpy = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockImplementationOnce(() => Promise.reject(new DOMException("blocked", "NotAllowedError")))
+      .mockImplementationOnce(() => Promise.resolve());
+    const onAdComplete = vi.fn();
+    const { container } = render(<AdPlayer adData={adData} onAdComplete={onAdComplete} />);
+    const videoEl = container.querySelector("video");
+
+    await vi.waitFor(() => expect(playSpy).toHaveBeenCalledTimes(2));
+    expect(videoEl.muted).toBe(true);
+    expect(onAdComplete).not.toHaveBeenCalled();
+    playSpy.mockRestore();
+  });
+});

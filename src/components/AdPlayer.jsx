@@ -31,6 +31,30 @@ export default function AdPlayer({ adData, onAdComplete }) {
     skip: false,
   });
 
+  // Autoplay fallback: browsers block unmuted autoplay when the page was opened
+  // without a user gesture (e.g. a shared deep link). The ad would then stay on
+  // its first frame with no controls. Retry muted (always allowed); the ad still
+  // plays in full and the user can unmute with the sound button.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const first = video.play();
+    if (first && typeof first.catch === "function") {
+      first.catch(() => {
+        video.muted = true;
+        setIsMuted(true);
+        const second = video.play();
+        if (second && typeof second.catch === "function") {
+          second.catch(() => {
+            logger.warn("Ad autoplay blocked even when muted");
+            onAdComplete();
+          });
+        }
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adData]);
+
   // Track impressions on mount
   useEffect(() => {
     if (!trackedRef.current.impression && adData.impressions?.length) {
