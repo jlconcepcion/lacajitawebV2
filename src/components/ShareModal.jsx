@@ -3,12 +3,18 @@ import { isLiveItem } from "../utils/mediaUtils.js";
 import {
   buildShareUrl,
   buildShareTitleAndText,
+  getShareImageUrl,
   getSocialShareLinks,
   copyTextToClipboard,
 } from "../utils/shareUtils.js";
 
 export default function ShareModal({ item, episode = null, onClose }) {
   const [copied, setCopied] = useState(false);
+  const [thumbFailed, setThumbFailed] = useState(false);
+
+  useEffect(() => {
+    setThumbFailed(false);
+  }, [item, episode]);
 
   useEffect(() => {
     const handleKey = (e) => {
@@ -22,6 +28,11 @@ export default function ShareModal({ item, episode = null, onClose }) {
 
   const shareUrl = useMemo(
     () => buildShareUrl(item, targetEp),
+    [item, targetEp]
+  );
+
+  const previewImageUrl = useMemo(
+    () => getShareImageUrl(item, targetEp),
     [item, targetEp]
   );
 
@@ -39,6 +50,15 @@ export default function ShareModal({ item, episode = null, onClose }) {
 
   const isLive = isLiveItem(item);
   const isSeries = Boolean(item.is_series);
+  const previewDesc =
+    targetEp?.description?.trim() ||
+    item.description?.trim() ||
+    shareText;
+  const hostLabel =
+    typeof window !== "undefined" && window.location?.host
+      ? window.location.host
+      : "lacajitatv.com";
+
   const canNativeShare =
     typeof navigator !== "undefined" && typeof navigator.share === "function";
 
@@ -91,21 +111,24 @@ export default function ShareModal({ item, episode = null, onClose }) {
           ✕
         </button>
 
-        {/* Content Preview Header */}
-        <div className="share-modal-header">
-          {item.thumbnail && (
+        <div className="share-modal-top-heading">
+          <h2 className="share-modal-title">Compartir contenido</h2>
+          <p className="share-modal-top-sub">
+            El enlace incluye la miniatura y lleva directo a la reproducción.
+          </p>
+        </div>
+
+        {/* Social Link Thumbnail Preview Card */}
+        <div className="share-og-preview-card" aria-label="Vista previa de la tarjeta del enlace">
+          <div className="share-og-preview-media">
             <img
-              src={item.thumbnail}
-              alt={item.title}
-              className="share-modal-thumb"
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
+              src={thumbFailed ? "./icon-192.png" : previewImageUrl}
+              alt={displayTitle}
+              className="share-og-preview-img"
+              onError={() => setThumbFailed(true)}
             />
-          )}
-          <div className="share-modal-meta">
             <span
-              className={`badge ${
+              className={`badge share-og-badge ${
                 isLive ? "badge-live" : isSeries ? "badge-series" : "badge-vod"
               }`}
             >
@@ -117,17 +140,20 @@ export default function ShareModal({ item, episode = null, onClose }) {
                 ? "SERIE"
                 : "CONTENIDO"}
             </span>
-            <h2 className="share-modal-title">Compartir contenido</h2>
-            <p className="share-modal-subtitle" title={displayTitle}>
+          </div>
+          <div className="share-og-preview-body">
+            <span className="share-og-domain">{hostLabel} • LaCajitaTV</span>
+            <strong className="share-og-title" title={displayTitle}>
               {displayTitle}
-            </p>
+            </strong>
+            <p className="share-og-desc">{previewDesc}</p>
           </div>
         </div>
 
         {/* Direct Link Copy Box */}
         <div className="share-link-section">
           <label htmlFor="share-direct-url" className="share-section-label">
-            Enlace directo al contenido
+            Enlace directo con miniatura
           </label>
           <div className="share-link-box">
             <input
@@ -147,9 +173,6 @@ export default function ShareModal({ item, episode = null, onClose }) {
               {copied ? "✓ ¡Copiado!" : "Copiar link"}
             </button>
           </div>
-          <p className="share-link-hint">
-            Cualquier persona que abra este enlace irá directamente a reproducir este contenido.
-          </p>
         </div>
 
         {/* Social Media Direct Buttons */}

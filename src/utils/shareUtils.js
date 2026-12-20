@@ -9,20 +9,53 @@ export function sanitizeShareId(raw) {
   return trimmed;
 }
 
-/**
- * Generates a direct deep-link URL pointing straight to the shared content item
- * (channel, movie/VOD, series, or specific episode).
- * Uses query parameters anchored to origin + pathname so links work identically
- * on localhost, GitHub Pages subpaths, and root domains (Doteasy) without 404s.
- */
-export function buildShareUrl(item, episode = null, baseLocation = null) {
+function getRootBaseUrl(baseLocation = null) {
   const loc =
     baseLocation ||
     (typeof window !== "undefined"
       ? window.location
       : { origin: "https://lacajitatv.com", pathname: "/" });
 
-  const baseUrl = `${loc.origin}${loc.pathname}`;
+  const cleanPath = String(loc.pathname || "/")
+    .replace(/\/index\.html$/i, "/")
+    .replace(/\/s\/[^/]*$/i, "/")
+    .replace(/\/?$/, "/");
+
+  return `${loc.origin}${cleanPath}`;
+}
+
+/**
+ * Resolves the best thumbnail / logo URL for a shared item or episode.
+ */
+export function getShareImageUrl(item, episode = null, baseLocation = null) {
+  const rootBase = getRootBaseUrl(baseLocation);
+  const targetEp = episode || item?.selectedEpisode || null;
+
+  const rawImg =
+    targetEp?.thumbnail ||
+    item?.thumbnail ||
+    item?.logoUrl ||
+    item?.bannerUrl ||
+    "";
+
+  if (!rawImg) {
+    return `${rootBase}icon-192.png`;
+  }
+
+  if (/^https?:\/\//i.test(rawImg)) {
+    return rawImg;
+  }
+
+  const cleanRel = rawImg.replace(/^\.?\//, "");
+  return `${rootBase}${cleanRel}`;
+}
+
+/**
+ * Builds the direct SPA query-parameter URL (used for internal history sync
+ * and as the redirect target of static/PHP Open Graph share pages).
+ */
+export function buildDirectAppUrl(item, episode = null, baseLocation = null) {
+  const baseUrl = getRootBaseUrl(baseLocation);
   if (!item) return baseUrl;
 
   const params = new URLSearchParams();
@@ -50,6 +83,59 @@ export function buildShareUrl(item, episode = null, baseLocation = null) {
 
   const qs = params.toString();
   return qs ? `${baseUrl}?${qs}` : baseUrl;
+}
+
+/**
+ * Generates the public shareable link pointing to the item's dedicated Open Graph
+ * preview page (/s/<kind>-<id>.html) so social media platforms (WhatsApp, Facebook,
+ * X, Telegram, iMessage) display the content's own logo/thumbnail card, and clicking
+ * redirects immediately into the exact content inside the app.
+ */
+export function buildShareUrl(item, episode = null, baseLocation = null) {
+  const baseUrl = getRootBaseUrl(baseLocation);
+  if (!item) return baseUrl;
+
+  const targetEp = episode || item.selectedEpisode || null;
+
+  if (item.is_series && item.id !== undefined && item.id !== null) {
+    const safeSeries = sanitizeShareId(item.id);
+    if (!safeSeries) return buildDirectAppUrl(item, episode, baseLocation);
+    const params = new URLSearchParams();
+    if (targetEp?.id !== undefined && targetEp?.id !== null) {
+      const safeEp = sanitizeShareId(targetEp.id);
+      if (safeEp) params.set("ep", safeEp);
+    }
+    const qs = params.toString();
+    return `${baseUrl}s/series-${encodeURIComponent(safeSeries)}.html${
+      qs ? `?${qs}` : ""
+    }`;
+  }
+
+  if (item.guideChannelId) {
+    const safeCh = sanitizeShareId(item.guideChannelId);
+    if (!safeCh) return buildDirectAppUrl(item, episode, baseLocation);
+    const params = new URLSearchParams();
+    if (
+      item.id !== undefined &&
+      item.id !== null &&
+      !String(item.id).startsWith("guide-ch-")
+    ) {
+      const safeContent = sanitizeShareId(item.id);
+      if (safeContent) params.set("content", safeContent);
+    }
+    const qs = params.toString();
+    return `${baseUrl}s/ch-${encodeURIComponent(safeCh)}.html${
+      qs ? `?${qs}` : ""
+    }`;
+  }
+
+  if (item.id !== undefined && item.id !== null) {
+    const safeId = sanitizeShareId(item.id);
+    if (!safeId) return buildDirectAppUrl(item, episode, baseLocation);
+    return `${baseUrl}s/content-${encodeURIComponent(safeId)}.html`;
+  }
+
+  return baseUrl;
 }
 
 /**
@@ -125,7 +211,11 @@ export function buildShareTitleAndText(item, episode = null) {
 /**
  * Generates direct share intent URLs for major social platforms.
  */
-export function getSocialShareLinks(shareUrl, shareText, displayTitle = "LaCajitaTV") {
+export function getSocialShareLinks(
+  shareUrl,
+  shareText,
+  displayTitle = "LaCajitaTV"
+) {
   const encodedUrl = encodeURIComponent(shareUrl);
   const encodedText = encodeURIComponent(shareText);
   const encodedCombined = encodeURIComponent(`${shareText}\n${shareUrl}`);
@@ -178,15 +268,38 @@ export async function copyTextToClipboard(text) {
   }
 }
 
+function setMetaContent(selector, content) {
+  if (typeof document === "undefined" || !content) return;
+  const el = document.querySelector(selector);
+  if (el) {
+    el.setAttribute("content", content);
+  }
+}
+
 /**
- * Updates the browser URL bar silently with the active content's direct share URL.
+ * Updates browser address bar and live document Open Graph / Twitter meta tags
+ * for the currently active content item.
  */
 export function syncUrlWithItem(item, episode = null) {
   try {
-    if (typeof window === "undefined" || !window.history?.replaceState) return;
-    const nextUrl = buildShareUrl(item, episode, window.location);
-    window.history.replaceState(null, "", nextUrl);
+    if (typeof window === "undefined") return;
+    if (window.history?.replaceState) {
+      const nextUrl = buildDirectAppUrl(item, episode, window.location);
+      window.history.replaceState(null, "", nextUrl);
+    }
+    if (item && typeof document !== "undefined") {
+      const { displayTitle, shareText } = buildShareTitleAndText(item, episode);
+      const imageUrl = getShareImageUrl(item, episode, window.location);
+      const description = item.description?.trim() || shareText;
+      document.title = `${displayTitle} | LaCajitaTV`;
+      setMetaContent('meta[property="og:title"]', `${displayTitle} | LaCajitaTV`);
+      setMetaContent('meta[name="twitter:title"]', `${displayTitle} | LaCajitaTV`);
+      setMetaContent('meta[property="og:description"]', description);
+      setMetaContent('meta[name="twitter:description"]', description);
+      setMetaContent('meta[property="og:image"]', imageUrl);
+      setMetaContent('meta[name="twitter:image"]', imageUrl);
+    }
   } catch {
-    // Ignore history errors in restricted webviews
+    // Ignore history/DOM errors in restricted webviews
   }
 }

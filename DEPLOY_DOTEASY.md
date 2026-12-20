@@ -92,8 +92,12 @@ En `/public_html`, crea o edita el archivo **`.htaccess`** y coloca la siguiente
   RewriteCond %{HTTPS} !=on
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-  # 2. Soporte SPA (redirigir rutas virtuales a index.html si no son archivos reales)
+  # 2. Enlaces compartidos dinámicos con miniatura Open Graph (para contenidos nuevos)
   RewriteBase /
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^s/(series|ch|content)-([a-zA-Z0-9_-]+)\.html$ /og-preview.php?kind=$1&id=$2 [QSA,L]
+
+  # 3. Soporte SPA (redirigir rutas virtuales a index.html si no son archivos reales)
   RewriteRule ^index\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d

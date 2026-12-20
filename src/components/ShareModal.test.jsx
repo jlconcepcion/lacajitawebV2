@@ -8,7 +8,7 @@ describe("ShareModal", () => {
     vi.restoreAllMocks();
   });
 
-  it("displays direct content link, copies to clipboard, and opens social share intents", async () => {
+  it("displays content thumbnail preview card, OG share URL, copies to clipboard, and opens social intents", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
@@ -17,14 +17,19 @@ describe("ShareModal", () => {
     const sampleSeries = {
       id: "48146",
       title: "Hablemos",
+      thumbnail: "https://cdn.test/logo-hablemos.jpg",
       is_series: true,
       selectedEpisode: { id: "105", episode_number: 4, title: "Liderazgo" },
     };
 
     render(<ShareModal item={sampleSeries} onClose={onClose} />);
 
+    // Verify thumbnail preview image uses the content's logo/thumbnail
+    const previewImg = screen.getByAltText("Hablemos — Cap. 4: Liderazgo");
+    expect(previewImg).toHaveAttribute("src", "https://cdn.test/logo-hablemos.jpg");
+
     const input = screen.getByLabelText("URL directa para compartir");
-    expect(input.value).toContain("series=48146");
+    expect(input.value).toContain("/s/series-48146.html");
     expect(input.value).toContain("ep=105");
 
     fireEvent.click(screen.getByText("Copiar link"));
