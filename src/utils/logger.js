@@ -68,6 +68,4 @@ export function captureError(error, context = '') {
   logger.error(`Error ${context}`, error);
 }
 
-export function trackEvent(eventName, data) {
-  logger.info(`Event: ${eventName}`, data);
-}
+export { trackEvent } from './analytics.js';

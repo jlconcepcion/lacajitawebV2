@@ -24,7 +24,7 @@ const devCsp = () => ({
     })
   },
   transformIndexHtml: (html) =>
-    html.replace("script-src 'self';", "script-src 'self' 'unsafe-inline' 'unsafe-eval';"),
+    html.replace("script-src 'self' https://www.googletagmanager.com;", "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com;"),
 })
 
 export default defineConfig({

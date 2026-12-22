@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import { sanitizeEmbed, isValidEmbedHtml } from "../utils/sanitize.js";
 import { validateEmbedUrl } from "../utils/validation.js";
 import { logger } from "../utils/logger.js";
+import { trackEvent } from "../utils/analytics.js";
 import { isLiveItem } from "../utils/mediaUtils.js";
 import { fetchAndParseVast } from "../utils/vastParser.js";
 import AdPlayer from "./AdPlayer.jsx";
@@ -211,7 +212,14 @@ export default function PlaybackArea({ item, onProgress, onEnded, getSyncedNow }
       }
     };
 
-    const handlePlay = () => setIsPlaying(true);
+    const handlePlay = () => {
+      setIsPlaying(true);
+      trackEvent("video_play", {
+        item_name: item?.title || item?.name || "",
+        item_id: String(item?.id ?? ""),
+        content_type: isLiveItem(item) ? "live" : "vod",
+      });
+    };
     const handlePause = () => setIsPlaying(false);
     const handleVolume = () => setIsMuted(video.muted);
 
@@ -226,7 +234,7 @@ export default function PlaybackArea({ item, onProgress, onEnded, getSyncedNow }
       video.removeEventListener("pause", handlePause);
       video.removeEventListener("volumechange", handleVolume);
     };
-  }, [onProgress]);
+  }, [onProgress, item]);
 
   // Fullscreen API listener
   useEffect(() => {

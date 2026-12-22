@@ -11,6 +11,7 @@ import InfoModal from "./components/InfoModal";
 import ShareModal from "./components/ShareModal";
 import SkeletonLoader from "./components/SkeletonLoader";
 import OfflineBanner from "./components/OfflineBanner";
+import ConsentBanner, { openConsentSettings } from "./components/ConsentBanner";
 import NextEpisodeToast from "./components/NextEpisodeToast";
 import SuggestionsPanel from "./components/SuggestionsPanel";
 import StillWatchingModal from "./components/StillWatchingModal";
@@ -20,6 +21,7 @@ import { useTvGuide } from "./hooks/useTvGuide";
 import { useFavorites } from "./hooks/useFavorites";
 import { useEpisodes } from "./hooks/useEpisodes";
 import { useTheme } from "./hooks/useTheme";
+import { trackPageView, trackEvent } from "./utils/analytics.js";
 import { getLiveChannels, isLiveItem, getNextItemToPlay } from "./utils/mediaUtils";
 import {
   buildUnifiedGuideChannels,
@@ -98,6 +100,20 @@ export default function LaCajitaTV() {
   useEffect(() => { showEpgModalRef.current = showEpgModal; }, [showEpgModal]);
   useEffect(() => { shareTargetRef.current = shareTarget; }, [shareTarget]);
   useEffect(() => { searchQueryRef.current = searchQuery; }, [searchQuery]);
+
+  // ── Analytics: page view per tab, and debounced search terms ──────────
+  useEffect(() => {
+    trackPageView(activeTab, `/${activeTab.toLowerCase().replace(/\s+/g, "-")}`);
+  }, [activeTab]);
+
+  useEffect(() => {
+    const term = searchQuery.trim();
+    if (term.length < 3) return;
+    const t = setTimeout(() => {
+      trackEvent("search", { search_term: term.slice(0, 100) });
+    }, 800);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
   useEffect(() => { selectedRef.current = selected; }, [selected]);
 
   useEffect(() => {
@@ -483,6 +499,7 @@ export default function LaCajitaTV() {
 
   // ── Handle category selection ─────────────────────────────────────────
   const handleCategorySelect = useCallback((categoryName) => {
+    trackEvent("select_category", { item_category: categoryName });
     setSelectedCategory(categoryName);
     setActiveTab("Series");
     setSearchQuery("");
@@ -498,6 +515,7 @@ export default function LaCajitaTV() {
   const handleOpenShare = useCallback(async (item, ep = null) => {
     if (!item) return;
     try { await Haptics.impact({ style: ImpactStyle.Light }); } catch {}
+    trackEvent("share_open", { item_name: item.title || item.name || "", item_id: String(item.id ?? "") });
     setShareTarget({ item, episode: ep || item.selectedEpisode || null });
   }, []);
 
@@ -559,6 +577,7 @@ export default function LaCajitaTV() {
   return (
     <div className="web-portal-app">
       <OfflineBanner isOnline={isOnline} />
+      <ConsentBanner />
 
       {/* ── Web Portal Glassmorphic Header ── */}
       <WebHeader
@@ -842,6 +861,11 @@ export default function LaCajitaTV() {
       {/* ── Footer ── */}
       <footer className="web-portal-footer">
         <p>© {new Date().getFullYear()} LaCajitaTV — Portal Web OTT/IPTV. Todos los derechos reservados.</p>
+        <p>
+          <button type="button" className="consent-link" onClick={openConsentSettings}>
+            Configurar cookies
+          </button>
+        </p>
       </footer>
 
       {/* ── Live TV EPG Guide Modal (from Hero & Player EPG button) ── */}
