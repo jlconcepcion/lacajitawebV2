@@ -234,7 +234,71 @@ export default function PlaybackArea({ item, onProgress, onEnded, getSyncedNow }
       video.removeEventListener("pause", handlePause);
       video.removeEventListener("volumechange", handleVolume);
     };
-  }, [onProgress, item]);
+  }, [onProgress, item, src, adCompleted]);
+
+  // Watch-time tracking for GA4 (video_watch / video_complete).
+  // Counts only real playback: advances of currentTime while playing.
+  // Seeks (jumps > 2 s) and paused time are ignored.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const meta = () => ({
+      item_name: item?.title || item?.name || "",
+      item_id: String(item?.id ?? ""),
+      content_type: isLiveItem(item) ? "live" : "vod",
+    });
+
+    let watched = 0;
+    let lastTime = null;
+
+    const flush = (reason) => {
+      if (watched >= 1) {
+        trackEvent("video_watch", {
+          ...meta(),
+          seconds_watched: Math.round(watched),
+          reason,
+        });
+      }
+      watched = 0;
+    };
+
+    const onTimeUpdate = () => {
+      const t = video.currentTime;
+      if (!video.paused && lastTime !== null) {
+        const delta = t - lastTime;
+        if (delta > 0 && delta <= 2) watched += delta;
+      }
+      lastTime = t;
+    };
+    const onPlaying = () => { lastTime = video.currentTime; };
+    const onSeeking = () => { lastTime = null; };
+    const onPause = () => { flush("pause"); lastTime = null; };
+    const onEnded = () => {
+      flush("ended");
+      if (!isLiveItem(item)) trackEvent("video_complete", meta());
+      lastTime = null;
+    };
+
+    // Periodic flush so a long session is not lost if the tab closes.
+    const interval = setInterval(() => flush("interval"), 60000);
+
+    video.addEventListener("timeupdate", onTimeUpdate);
+    video.addEventListener("playing", onPlaying);
+    video.addEventListener("seeking", onSeeking);
+    video.addEventListener("pause", onPause);
+    video.addEventListener("ended", onEnded);
+
+    return () => {
+      flush("unmount");
+      clearInterval(interval);
+      video.removeEventListener("timeupdate", onTimeUpdate);
+      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("seeking", onSeeking);
+      video.removeEventListener("pause", onPause);
+      video.removeEventListener("ended", onEnded);
+    };
+  }, [item, src, adCompleted]);
 
   // Fullscreen API listener
   useEffect(() => {
